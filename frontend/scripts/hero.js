@@ -79,7 +79,8 @@ function bowShapes(pull) {
     ];
 }
 
-const SHARED = ['guard', 'bash', 'whirl', 'cast', 'raise', 'stagger'];
+// The clips in which every blade shows, besides those of its entry in WEAPONS, in which a hero stands, walks and strikes with it
+const CLIPS_OF_BLADES = ['guard', 'bash', 'whirl', 'cast', 'raise', 'stagger'];
 const tipOf = (weapon) => unitsOfGround(HERO_RADIUS_PX + WEAPONS.get(weapon).sweep.reachPx);
 
 // Where a blade is, as { at, axes }: in the right hand, and while it crosses turned so that its tip is on the edge of what it hits, at
@@ -93,18 +94,12 @@ function frameOfBlade(weapon, taken, { rightHand }) {
 }
 const holdsBlade = (weapon, blade, shapes = swordShapes(blade)) => ({
     hangsOn: 'hand',
-    clips: CLIPS_OF[weapon],
+    clips: [...Object.values(WEAPONS.get(weapon).clips), ...CLIPS_OF_BLADES],
     materials: WEAPON_MATERIALS,
     frame: (taken, joints) => frameOfBlade(weapon, taken, joints),
     shapes: (taken, joints) => hang(frameOfBlade(weapon, taken, joints), shapes(tipOf(weapon) - HELD_AT)),
     lying: { axes: [[0, -1, 0], [0, 0, -1], [1, 0, 0]], from: -blade.handle - 2.4, half: blade.guard + 1, shapes },
 });
-const CLIPS_OF = {
-    sword: ['stand', 'walk', 'strike', ...SHARED],
-    longsword: ['stand', 'walk', 'strike', ...SHARED],
-    greatsword: ['standTwo', 'walkTwo', 'strikeTwo', ...SHARED],
-    bow: ['stand', 'walk', 'shot', 'guard', 'cast', 'raise', 'stagger'],
-};
 
 // What a hero can have equipped, by the name of its layer. hangsOn is the joint on which it hangs: what hangs on a hand is
 // drawn in two parts, one behind the body and one in front of it, and everything else in one, over the body and under what the
@@ -119,7 +114,7 @@ const THINGS = {
     greatsword: holdsBlade('greatsword', { steel: 'steel', guard: 6.6, handle: 9, width: 3.6, thick: 1.2 }),
     bow: {
         hangsOn: 'hand',
-        clips: CLIPS_OF.bow,
+        clips: [...Object.values(WEAPONS.get('bow').clips), 'guard', 'cast', 'raise', 'stagger'],
         materials: WEAPON_MATERIALS,
         frame: (taken, { leftHand }) => leftHand,
         shapes: ({ pull }, { leftHand }) => hang(leftHand, bowShapes(pull)),

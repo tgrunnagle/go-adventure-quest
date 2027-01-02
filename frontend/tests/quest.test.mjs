@@ -743,17 +743,11 @@ test('AC1.4: the page has the reach and the arc of each sweep of the server, and
         }
     };
     const { attackSets, weapons } = read('items');
-    const { ann } = questWith(hero('ann')).gameObjects;
-    const sweepOf = (state) => {
-        ann.setServerState(hero('ann', state));
-        return ann.sweep;
-    };
     assert.equal(HERO_RADIUS_PX, read('kinds').hero.radiusPx);
     assert.deepEqual(MELEE_SWEEP, sweepIn(attackSets.melee.primary));
     for (const { weapon, attackSet, primary } of weapons) {
         const sweep = sweepIn({ ...attackSets[attackSet].primary, ...primary });
         assert.deepEqual(WEAPONS.get(weapon).sweep, sweep, weapon);
-        assert.deepEqual(sweepOf({ wpn: weapon }), sweep, weapon);
     }
     const { enemies } = read('kinds');
     for (const { kind, attack, attacks = [attack] } of enemies) {
@@ -764,24 +758,17 @@ test('AC1.4: the page has the reach and the arc of each sweep of the server, and
     assert.deepEqual([...ENEMY_LOOKS.keys()].sort(), enemies.map(({ kind }) => kind).sort());
     const actives = read('progression').skillTrees.flatMap(({ skills }) => skills).filter(({ active }) => active?.attack.mechanic === 'sweep');
     assert.deepEqual(actives.map(({ skill }) => skill), ['bash', 'whirl', 'nova']);
-    for (const { skill, active: { attack, mana } } of actives) {
-        if (mana) {
-            // No blade strikes in a spell: its ring shows how far it reaches
-            assert.deepEqual(sweepOf({ wpn: 'sword', atk: skill }), sweepOf({ wpn: 'sword' }), skill);
-            continue;
-        }
-        for (const { weapon, primary } of weapons.filter(({ attackSet }) => attackSet === 'melee')) {
-            const own = { ...MELEE_SWEEP, ...primary };
-            const { reachPx, halfArcRad } = sweepOf({ wpn: weapon, atk: skill });
-            assert.equal(reachPx, attack.reachPx + own.reachPx - MELEE_SWEEP.reachPx, `${skill} with a ${weapon}`);
-            assertNear(halfArcRad, Math.min(Math.PI, attack.halfArcRad + own.halfArcRad - MELEE_SWEEP.halfArcRad), `${skill} with a ${weapon}`);
-        }
+    // The blade is drawn in Bash as in a strike, so the server has to strike there too, with what each weapon has more than its attack set
+    const { active: { attack: bash } } = actives.find(({ skill }) => skill === 'bash');
+    for (const { weapon, primary } of weapons.filter(({ attackSet }) => attackSet === 'melee')) {
+        const own = { ...MELEE_SWEEP, ...primary };
+        const { reachPx, halfArcRad } = WEAPONS.get(weapon).sweep;
+        assert.equal(reachPx, bash.reachPx + own.reachPx - MELEE_SWEEP.reachPx, `Bash with a ${weapon}`);
+        assertNear(halfArcRad, bash.halfArcRad + own.halfArcRad - MELEE_SWEEP.halfArcRad, `Bash with a ${weapon}`);
     }
     // AC3.3: how far to each side a strike and Bash go
     for (const [wpn, halfArcRad] of [['sword', 1.05], ['longsword', 1.05], ['greatsword', 1.3]]) {
-        for (const atk of ['', 'bash']) {
-            assertNear(sweepOf({ wpn, atk }).halfArcRad, halfArcRad, `${atk} with a ${wpn}`);
-        }
+        assertNear(WEAPONS.get(wpn).sweep.halfArcRad, halfArcRad, wpn);
     }
     // What the page does not know
     const club = shapeOf(t, enemy('bones', { kind: 'skeleton' }), 'boneClub', 'recovery', 1);
@@ -936,6 +923,7 @@ test('AC2.5: a suit that is added to the equipment is drawn over the body of a h
         delete ACTOR_FRAMES.suit;
     });
     loadHeroSheets(t, ['quest', 'hero', 'sword', 'suit']);
+    const underSword = new Set();
     for (const [state, clip] of [[{}, 'stand'], [{ act: 'guard' }, 'guard'], [{ act: 'roll' }, 'roll'], [{ act: 'stagger' }, 'stagger'], [{ sw: 'recovery' }, 'strike']]) {
         for (let i = 0; i < 8; i++) {
             const shown = new (RENDERERS.get('hero'))(hero('ann', { ...state, dir: i * Math.PI / 4 }));
@@ -944,12 +932,15 @@ test('AC2.5: a suit that is added to the equipment is drawn over the body of a h
             const parts = drawn.map(({ layer, part }) => `${layer} ${part}`);
             const all = ['sword behind', 'hero body', 'suit worn', 'sword front'];
             assert.deepEqual(parts, all.filter(part => parts.includes(part)), clip);
-            assert.ok(parts.includes('suit worn') && parts.includes('sword front') === (clip !== 'roll') || parts.includes('sword behind'), `${clip}: ${parts}`);
+            assert.ok(parts.includes('suit worn'), `${clip} without the suit: ${parts}`);
+            assert.equal(parts.some(part => part.startsWith('sword')), clip !== 'roll', `${clip}: ${parts}`);
+            if (parts.includes('sword front')) underSword.add(clip);
             // All of them in the same frame
             assert.equal(new Set(drawn.map(({ clip: shownClip, direction, frame }) => `${shownClip} ${direction} ${frame}`)).size, 1);
             assert.equal(drawn[0].clip, clip);
         }
     }
+    assert.deepEqual([...underSword], ['stand', 'guard', 'stagger', 'strike']);
 });
 
 // What an actor draws, at a progress of the part sw of its attack and after a walk of some px: each frame's name in the quest sheet, and the

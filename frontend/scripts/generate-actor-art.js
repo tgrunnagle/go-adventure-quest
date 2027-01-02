@@ -84,7 +84,8 @@ function main(args) {
     fs.mkdirSync(path.join(PUBLIC, 'sprites/actors'), { recursive: true });
     const frames = {};
     for (const layer of LAYERS) {
-        if (names.length && !names.includes(layer)) {
+        // One that the module does not have yet is drawn too, as the module has to have all
+        if (names.length && !names.includes(layer) && known[layer]) {
             frames[layer] = known[layer];
             continue;
         }
@@ -98,4 +99,4 @@ function main(args) {
 
 if (require.main === module) main(process.argv.slice(2));
 
-module.exports = { LAYERS, drawLayer, moduleText };
+module.exports = { drawLayer };

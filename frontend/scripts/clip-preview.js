@@ -106,4 +106,4 @@ function writePreview(frames) {
     return file;
 }
 
-module.exports = { rows, writePreview };
+module.exports = { writePreview };

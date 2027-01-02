@@ -62,20 +62,23 @@ test('AC1.3: no limb gets longer or shorter in any frame', () => {
     }
 });
 
+// How far a place is from a limb, along its middle, in pixels
+const pxFromLimb = (place, { frame, from, to }) => {
+    const [a, b] = [from, to].map(end => within(frame, end));
+    const way = b.map((value, i) => value - a[i]);
+    const along = way.reduce((sum, value, i) => sum + value * (place[i] - a[i]), 0) / way.reduce((sum, value) => sum + value * value, 0);
+    return pxApart(place, a.map((value, i) => value + Math.max(0, Math.min(1, along)) * way[i]));
+};
+
 test('AC2.2: in every frame that shows a weapon its grip is in the hand, within a pixel, and that of a greatsword in both', () => {
     for (const [layer, thing] of Object.entries(THINGS).filter(([, { hangsOn }]) => hangsOn === 'hand')) for (const { taken, joints, what } of framesOf(clipsOf(thing))) {
-        const { at, axes: [way] } = thing.frame(taken, joints);
-        const hand = joints.arms[layer === 'bow' ? 1 : 0].to;
-        assert.ok(pxApart(at, hand) < 1, `${layer} in ${what}`);
-        // And that is where the shapes hang
-        for (const shape of thing.shapes(taken, joints)) assert.ok(pxApart(shape.frame.at, hand) < 1, `${layer} in ${what}`);
-        if (layer !== 'greatsword') continue;
-        // The grip goes 9 units back from the right hand
-        const other = joints.arms[1].to;
-        const along = way.reduce((sum, value, i) => sum + value * (other[i] - at[i]), 0);
-        assert.ok(along < -2 && along > -9, `${what}: the left hand is ${along} along the grip`);
-        const off = pxApart(other, at.map((value, i) => value + along * way[i]));
-        assert.ok(off < 1, `${what}: the left hand is ${off} px off the grip`);
+        const [right, left] = joints.arms.map(({ to }) => to);
+        const grips = thing.shapes(taken, joints).filter(({ material }) => material === 'grip');
+        assert.equal(grips.length, 1, layer);
+        for (const hand of { bow: [left], greatsword: [right, left] }[layer] ?? [right]) {
+            const off = pxFromLimb(hand, grips[0]);
+            assert.ok(off < 1, `${layer} in ${what}: a hand is ${off} px off the grip`);
+        }
     }
 });
 

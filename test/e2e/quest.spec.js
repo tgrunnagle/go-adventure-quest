@@ -262,11 +262,11 @@ test('a hero turns to eight sides as its player points around, and the other pla
 // The steps of two directions on the ground, in radians, from one to the other
 const apart = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
 
-// Whether a figure that noteFigures() has noted is one body that does what the page shows and looks there, with nothing but its
-// sword, which is in the same frame as the body and at the same place
+// Whether a figure that noteFigures() has noted is one body that does what the page shows and looks there, with its sword and
+// nothing else, which is in the same frame as the body and at the same place
 function isRight({ dir, sw, layers }) {
   const bodies = layers.filter(({ layer }) => layer === 'hero');
-  if (bodies.length !== 1) return false;
+  if (bodies.length !== 1 || !layers.some(({ layer }) => layer === 'sword')) return false;
   const [body] = bodies;
   const fits = layers.every(({ layer, ...at }) => (
     ['hero', 'sword'].includes(layer) && ['clip', 'direction', 'frame', 'x', 'y'].every(key => at[key] === body[key])));
@@ -305,7 +305,6 @@ test('AC1.1: two players fight in the Vale, and each sees the other stand, walk 
       const figures = await notedFigures(each, name);
       // One assertion for all of the many frames, as each one takes time in the trace
       expect(figures.filter(figure => !isRight(figure))).toEqual([]);
-      expect(figures.filter(({ layers }) => layers.some(({ layer }) => layer === 'sword')).length).toBeGreaterThan(0);
     }
   }
 });

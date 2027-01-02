@@ -220,12 +220,23 @@ test('AC2.3: no two weapons look the same in any frame that both have', () => {
 
 // On every system: the pixels are compared, as the files depend on the version of zlib
 test('AC3.1: for a frame of each clip the script draws the pixels of the sheets that are checked in', () => {
-    const { BODY, THINGS, cutOut, drawBody, drawThing } = actorArt;
-    assert.deepEqual(Object.keys(ACTOR_FRAMES), [BODY, ...Object.keys(THINGS)]);
+    const { BODY, THINGS, clipsOf, cutOut, drawBody, drawThing, partsOf } = actorArt;
+    const layers = [BODY, ...Object.keys(THINGS)];
+    assert.deepEqual(Object.keys(ACTOR_FRAMES), layers);
+    const clipsOfLayer = (layer) => (layer === BODY ? Object.keys(CLIPS) : clipsOf(THINGS[layer]));
+    for (const layer of layers) {
+        assert.deepEqual(Object.keys(ACTOR_FRAMES[layer]).sort(), partsOf(layer).sort(), layer);
+        for (const [part, clips] of Object.entries(ACTOR_FRAMES[layer])) {
+            const counts = Object.fromEntries(clipsOfLayer(layer).map(clip => [clip, 6 * CLIPS[clip].directions * frameCount(CLIPS[clip])]));
+            assert.deepEqual(Object.fromEntries(Object.entries(clips).map(([clip, numbers]) => [clip, numbers.length])), counts, `${part} of ${layer}`);
+        }
+        // A hero holds nothing in a roll and after it
+        if (THINGS[layer]?.hangsOn === 'hand') assert.ok(!clipsOfLayer(layer).some(clip => ['roll', 'crouch'].includes(clip)), layer);
+    }
     for (const [clip, { directions }] of Object.entries(CLIPS)) {
         const [direction, frame] = [directions / 8 + 1, Math.floor(frameCount(CLIPS[clip]) / 2)];
         const body = drawBody(clip, direction, frame);
-        for (const layer of Object.keys(ACTOR_FRAMES)) for (const shown of actorFramesOf(layer)) {
+        for (const layer of layers) for (const shown of actorFramesOf(layer)) {
             if (shown.clip !== clip || shown.direction !== direction || shown.frame !== frame) continue;
             const isBody = layer === BODY;
             const whole = isBody ? body.base.over(body.tint) : drawThing(THINGS[layer], clip, direction, frame, body)[shown.part];

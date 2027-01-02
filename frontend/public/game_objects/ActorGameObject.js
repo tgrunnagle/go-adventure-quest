@@ -6,7 +6,7 @@ import { groundOval, project, projectAngle, projectedLength } from '../Camera.js
 import { Constants } from '../Constants.js';
 import { drawNova } from '../NovaEffects.js';
 import { playerColor } from '../PlayerColor.js';
-import { Cooldowns, levelShare, novaReachOf, skillSlots, sweepOfSkill, tauntRadiusOf } from '../Progression.js';
+import { Cooldowns, levelShare, novaReachOf, skillSlots, tauntRadiusOf } from '../Progression.js';
 import { equippedBy } from '../Equipment.js';
 import { FRAMES, sprites } from '../Sprites.js';
 import { bowPose, MAUL_RAISED_RAD, REST_RAD, SKILL_LOOKS, sweepPose, weaponAngle, weaponOf } from '../Weapons.js';
@@ -30,8 +30,9 @@ export function bossSlot(overlayWidth, bottom) {
     };
 }
 
-// What shows of an enemy for each of the 8 directions, 45 degrees apart on the ground, from the east on clockwise: its
-// pose in ACTOR_POSES, and whether that is mirrored. East is down to the right on the screen
+// The 8 directions of every actor, 45 degrees apart on the ground, from the east on clockwise. East is down to the right on the
+// screen. pose and flip are what shows of an enemy there: its pose in ACTOR_POSES, and whether that is mirrored. A hero has a
+// clip for each of them
 export const FACINGS = [
     { pose: 'DownSide', flip: false }, { pose: 'Down', flip: false }, { pose: 'DownSide', flip: true }, { pose: 'Side', flip: true },
     { pose: 'UpSide', flip: true }, { pose: 'Up', flip: false }, { pose: 'UpSide', flip: false }, { pose: 'Side', flip: false },
@@ -48,9 +49,9 @@ export function facingOf(dir, before = null) {
     return ((Math.round(dir / FACING_RAD) % count) + count) % count;
 }
 
-// Someone with health, who stands upright at its place, walks and strikes. A subclass has its sprite, healthColor, color,
-// attackSound, weaponPose(), unless it has a drawSprites() of its own, and as sweep the reach and the arc of its blow, or
-// undefined if its weapon does not sweep
+// Someone with health, who stands upright at its place, walks and strikes. A subclass has its healthColor, color and
+// attackSound. Unless it has a drawSprites() of its own, it also has its sprite, weaponPose(), and as sweep the reach and the arc of
+// its blow, or undefined if its weapon does not sweep
 class ActorGameObject extends GameObjectWithPosition {
     // The sheets without which it is a plain shape
     sheets = ['quest'];
@@ -300,11 +301,6 @@ export class HeroGameObject extends ActorGameObject {
 
     get attackSound() {
         return SKILL_LOOKS.get(this.serverState.atk)?.sound ?? this.weapon.sound;
-    }
-
-    // That of the skill that it uses, or else of its weapon
-    get sweep() {
-        return sweepOfSkill(this.serverState, this.shown.atk) ?? this.weapon.sweep;
     }
 
     // Which clip it shows: that of the skill, unless there are no pictures of its weapon in that, or of the weapon

@@ -62,8 +62,8 @@ export const WEAPONS = new Map([
 ]);
 
 // How the attack of each active skill looks and sounds, by its ID: its clip, if it is not that of a strike with the weapon, cast the frame of the
-// flame, the ice or the spark that grows in the wind-up in front of a hero that casts a spell, and its sound. The reach
-// and the arc of a sweep are in Progression.js
+// flame, the ice or the spark that grows in the wind-up in front of a hero that casts a spell, and its sound. A blade
+// goes as far in Bash and in Whirl as in a strike
 export const SKILL_LOOKS = new Map([
     ['bash', { clip: 'bash', sound: 'bash' }],
     ['whirl', { clip: 'whirl', sound: 'whirl' }],

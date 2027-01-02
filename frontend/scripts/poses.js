@@ -4,6 +4,7 @@
 // Places are [forward, right, up] in units, from the point on the ground between the feet of a hero that stands, and turns are in radians,
 // to the right of the hero
 const { CLIPS, CROSSING_FRAMES, frameCount, WHIRL_CROSSING_FRAMES } = require('../public/Clips.js');
+const { WEAPONS } = require('../public/Weapons.js');
 
 // How many pixels a unit is, over the ground to the side and up
 const SCALE = 0.94;
@@ -213,9 +214,10 @@ const RAISED_HIGH = pose(both([6, 2.3, 22.2], [2.9, 1.15, 0]), {
     twist: 0.15, lean: -0.06, nod: -0.12, hips: [-0.6, 0, 10.7], rightFoot: [-3.8, 3.4, 0], leftFoot: [3.4, -3, 0],
 });
 
-// The half arcs of the blades in WEAPONS in public/Weapons.js, for the body. In Bash, which all of them share, it is between those
-const ONE_HAND_ARC = 1.05;
-const TWO_HANDS_ARC = 1.3;
+// The half arcs of the blades, for the body: of those for one hand, which share a clip, that of the sword. In Bash, which all
+// of them share, it is between those
+const ONE_HAND_ARC = WEAPONS.get('sword').sweep.halfArcRad;
+const TWO_HANDS_ARC = WEAPONS.get('greatsword').sweep.halfArcRad;
 const BASH_ARC = (ONE_HAND_ARC + TWO_HANDS_ARC) / 2;
 
 // The left hand holds the bow out ahead, at the side of the cheek, and the right one pulls the string back
@@ -289,4 +291,4 @@ for (const [name, clip] of Object.entries(CLIPS)) {
     if (POSES[name]?.length !== frameCount(clip)) throw new Error(`${name} has ${POSES[name]?.length} poses, not ${frameCount(clip)}`);
 }
 
-module.exports = { FEET_UP_PX, HELD_AT, POSES, SCALE, STRIKE_UP, add, dot, jointsOf, lengthOf, settled, unit, unitsOfGround, within };
+module.exports = { FEET_UP_PX, HELD_AT, POSES, SCALE, STRIKE_UP, add, jointsOf, settled, unit, unitsOfGround, within };

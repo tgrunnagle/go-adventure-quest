@@ -39,7 +39,7 @@ export const sweepAt = (progress) => ({
 export const isFullyDrawn = (progress) => progress >= DRAWN_SHARE;
 
 // The frame of a number of frames that shows at a progress, each for as long as the others
-export const frameAt = (progress, count) => Math.min(count - 1, Math.floor(progress * count));
+const frameAt = (progress, count) => Math.min(count - 1, Math.floor(progress * count));
 
 // What one actor shows of its clips
 export class Animation {
