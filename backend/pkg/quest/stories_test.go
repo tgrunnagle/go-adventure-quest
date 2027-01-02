@@ -178,3 +178,35 @@ func TestShippedStories(t *testing.T) {
 		t.Errorf("%d orders end both stories, want %d", walked, want)
 	}
 }
+
+// AC1.2 of #126: Pell greets a hero by just the things that it has found, whether they have met or not. no e2e because it
+// crosses three zones.
+func TestShippedStories_PellKnows(t *testing.T) {
+	t.Parallel()
+	room, hero := storiesRoom(t)
+	for _, tt := range []struct {
+		found []string
+		want  string
+	}{
+		{[]string{"pell-vale"}, "horse"},
+		{[]string{"pell-moor"}, "doll"},
+		{[]string{"pell-crypt"}, "whistle"},
+		{[]string{"pell-vale", "pell-moor"}, "horse-doll"},
+		{[]string{"pell-vale", "pell-crypt"}, "horse-whistle"},
+		{[]string{"pell-moor", "pell-crypt"}, "doll-whistle"},
+		{[]string{"pell-vale", "pell-moor", "pell-crypt"}, "all"},
+	} {
+		for _, met := range [][]string{nil, {"pell-met"}} {
+			hero.facts = slices.Concat(met, tt.found)
+			if got := room.greets(hero, "pell"); got != tt.want {
+				t.Errorf("with the facts %q Pell greets with the line %s, want %s", hero.facts, got, tt.want)
+			}
+		}
+	}
+	for want, facts := range map[string][]string{"hello": nil, "returned": {"pell-met"}} {
+		hero.facts = facts
+		if got := room.greets(hero, "pell"); got != want {
+			t.Errorf("with the facts %q Pell greets with the line %s, want %s", facts, got, want)
+		}
+	}
+}

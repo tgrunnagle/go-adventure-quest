@@ -84,7 +84,8 @@ the passages and fires of their map: to find them one has to look.
 
 ## The side stories
 
-Each goes by [facts](#facts-and-conditions) alone, so its steps can be done in any order. `TestShippedStories` walks all orders of the last two.
+Each goes by [facts](#facts-and-conditions) alone: a hero can find a thing, or read the inscription, before it has talked to whoever asks for it, and the
+things in any order. Only the telling comes after. `TestShippedStories` walks all orders of the last two.
 
 | Story | Steps | Facts |
 |-------|-------|-------|
@@ -116,7 +117,7 @@ A **condition** has one key:
 What a hero is offered is settled when it gets the line. A condition may no longer hold as it chooses: then the choice does nothing, and
 the hero gets the same line anew with what is offered now (`rules.goOn()`).
 
-The facts of the game are `maren-met`, `hanged-man-met`, `ilse-truth` or `ilse-lie` (what the hero told Ilse of her father, the Warden), `dace-met`, `aldous-met`, and
+The facts of the game are `maren-met`, `hanged-man-met`, `ilse-truth` or `ilse-lie` (what the hero told Ilse of her father, the Warden), `dace-met`, `aldous-met`, `aldous-told` (that the hero has answered him after the fall of the Warden), and
 those of the [side stories](#the-side-stories).
 
 ## Rewards

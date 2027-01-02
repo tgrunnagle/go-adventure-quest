@@ -5,6 +5,7 @@
     "look": "aldous",
     "cell": {"x": 40, "y": 43},
     "starts": [
+      {"line": "told", "if": [{"fallen": "warden"}, {"fact": "aldous-told"}]},
       {"line": "after", "if": [{"fallen": "warden"}]},
       {"line": "returned", "if": [{"fact": "aldous-met"}]},
       {"line": "hello"}
@@ -67,9 +68,17 @@
         "id": "after",
         "text": "It's very quiet in there. I went in with my sword drawn, and there was nobody to draw it at. Tell me that you know nothing of this.",
         "choices": [
-          {"text": "I do. We beat him.", "to": "insulted"},
-          {"text": "You wore him down. We only finished it.", "to": "relieved"},
-          {"text": "I know nothing of it.", "to": "nothing"}
+          {"text": "I do. We beat him.", "to": "insulted", "note": "aldous-told"},
+          {"text": "You wore him down. We only finished it.", "to": "relieved", "note": "aldous-told"},
+          {"text": "I know nothing of it.", "to": "nothing", "note": "aldous-told"}
+        ]
+      },
+      {
+        "id": "told",
+        "text": "Ah, it's you. Still quiet in there. I listen at the door every morning, and then I don't go in. I can recommend it.",
+        "choices": [
+          {"text": "What will you do now?", "to": "rest"},
+          {"text": "As you were, Sir Aldous."}
         ]
       },
       {

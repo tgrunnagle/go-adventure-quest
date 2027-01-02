@@ -149,7 +149,46 @@ func TestFacts_Greetings(t *testing.T) {
 	}
 }
 
+// Sir Aldous asks what happened to the Warden once, whatever the hero answers. no e2e because it takes the fall of the Warden.
+func TestFacts_AldousAsksOnce(t *testing.T) {
+	t.Parallel()
+	const aldous = "npc-crypt-aldous"
+	room := shippedRoom(t, engine.Options{}, MapCrypt)
+	room.rules.bossesLeft = []string{"warden"}
+	npc := room.rules.npcs[slices.IndexFunc(room.rules.npcs, func(n *NPC) bool { return n.GetID() == aldous })]
+	at := around(room, npc, TalkPx)[0]
+	for i, choice := range npc.entry.line("after").Choices {
+		hero := room.join(fmt.Sprintf("hero-%d", i))
+		room.put(hero, at.x, at.y)
+		if got, want := room.talksTo(hero, aldous), npc.entry.line("after").Text; got != want {
+			t.Errorf("a new hero is greeted with %q, want %q", got, want)
+		}
+		room.says(hero, choice.Text)
+		room.run(tick)
+		if got, want := room.talksTo(hero, aldous), npc.entry.line("told").Text; got != want {
+			t.Errorf("after the answer %q the hero is greeted with %q, want %q", choice.Text, got, want)
+		}
+	}
+}
+
+// facts returns those that the NPC depends on or notes.
+func (e npcEntry) facts() map[string]bool {
+	all := make(map[string]bool)
+	for _, c := range e.conditions() {
+		all[c.Fact+c.NotFact] = true
+	}
+	for _, line := range e.Lines {
+		for _, choice := range line.Choices {
+			all[choice.Note] = true
+		}
+	}
+	delete(all, "") // Of conditions about a boss, and of choices without a note
+	return all
+}
+
 // sharingFacts returns the NPCs of the game by their IDs, in groups: no NPC depends on a fact that one of another group notes.
+// A walk through the conversations goes through every combination of facts, so one through all NPCs at once would take far
+// too long, while one through a group meets the same lines.
 func sharingFacts() []map[string]npcEntry {
 	type group struct {
 		npcs  map[string]npcEntry
@@ -158,19 +197,7 @@ func sharingFacts() []map[string]npcEntry {
 	var groups []group
 	for _, entries := range npcEntries {
 		for _, entry := range entries {
-			joined := group{map[string]npcEntry{entry.ID: entry}, make(map[string]bool)}
-			for _, c := range entry.conditions() {
-				if fact := c.Fact + c.NotFact; fact != "" {
-					joined.facts[fact] = true
-				}
-			}
-			for _, line := range entry.Lines {
-				for _, choice := range line.Choices {
-					if choice.Note != "" {
-						joined.facts[choice.Note] = true
-					}
-				}
-			}
+			joined := group{map[string]npcEntry{entry.ID: entry}, entry.facts()}
 			var others []group
 			for _, other := range groups {
 				isApart := true

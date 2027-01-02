@@ -499,7 +499,8 @@ func TestParseNPCs(t *testing.T) {
 var thingLooks = []string{"cart", "woodenHorse", "ragDoll", "tinWhistle", "inscription"}
 
 // AC1.6: every NPC of the game stands where a hero can walk up to it, unseen by any enemy at home, and has enough to
-// say. AC1.3 of #126: what a story leads to is well off the ways through its map. no e2e because it checks every place.
+// say. AC1.3 of #126: so do those of Lastlight and its stories, while
+// TestShippedNPCs_ThingsOffTheWay has the distance from the ways. no e2e because it checks every place.
 func TestShippedNPCs(t *testing.T) {
 	t.Parallel()
 	shipped, err := readNPCs(npcFiles, maps)
@@ -598,7 +599,7 @@ func offLine(at, from, to place) float64 {
 }
 
 // shortestWays returns the shortest way of a hero between any two of the passages and fires of a map, each as the places
-// where it turns. A shortest way goes straight from corner to corner, so it is enough to look at the places beside those.
+// where it turns.
 func shortestWays(t *testing.T, room *testRoom) [][]place {
 	t.Helper()
 	var ends []place
@@ -608,12 +609,35 @@ func shortestWays(t *testing.T, room *testRoom) [][]place {
 	for _, fire := range room.rules.checkpoints {
 		ends = append(ends, place{fire.x, fire.y})
 	}
+	// A shortest way goes straight from corner to corner, so it is enough to look at the places beside those
+	places := append(slices.Clone(ends), besideCorners(room)...)
+	lengths := straightLengths(room, places)
+	var ways [][]place
+	for first := range ends {
+		from := nearestFrom(lengths, first)
+		for last := range first {
+			if from[last] < 0 {
+				t.Fatalf("there is no way from %v to %v", ends[first], ends[last])
+			}
+			way := []place{ends[last]}
+			for i := last; i != first; i = from[i] {
+				way = append(way, places[from[i]])
+			}
+			ways = append(ways, way)
+		}
+	}
+	return ways
+}
+
+// besideCorners returns the places where a hero just fits beside a corner of a wall that stands out.
+func besideCorners(room *testRoom) []place {
 	const cellPx, besidePx = constants.BlockSizeUnitPixels, 0.5
-	turns := slices.Clone(ends)
+	offPx := Hero.RadiusPx + besidePx
+	var places []place
 	sizeX, sizeY := room.gameMap.GetSize()
 	for y := cellPx; y < float64(sizeY); y += cellPx {
 		for x := cellPx; x < float64(sizeX); x += cellPx {
-			// The one wall around the point of the lattice, if there is just one, has its corner there
+			// Of the four cells around the point just one is a wall, which has its corner there
 			var walls []place
 			for _, side := range []place{{-1, -1}, {1, -1}, {-1, 1}, {1, 1}} {
 				if room.rules.solids.Overlaps(x+side.x*cellPx/2, y+side.y*cellPx/2, 1) {
@@ -623,16 +647,20 @@ func shortestWays(t *testing.T, room *testRoom) [][]place {
 			if len(walls) != 1 {
 				continue
 			}
-			offPx := Hero.RadiusPx + besidePx
 			if at := (place{x - walls[0].x*offPx, y - walls[0].y*offPx}); !room.rules.solids.Overlaps(at.x, at.y, Hero.RadiusPx) {
-				turns = append(turns, at)
+				places = append(places, at)
 			}
 		}
 	}
-	lengths := make([][]float64, len(turns))
-	for i, from := range turns {
-		lengths[i] = make([]float64, len(turns))
-		for j, to := range turns[:i] {
+	return places
+}
+
+// straightLengths returns how far it is from each place to each other, or infinity if a hero cannot go there straight.
+func straightLengths(room *testRoom, places []place) [][]float64 {
+	lengths := make([][]float64, len(places))
+	for i, from := range places {
+		lengths[i] = make([]float64, len(places))
+		for j, to := range places[:i] {
 			lengths[i][j] = math.Inf(1)
 			if _, _, isFree := room.rules.travel(from.x, from.y, Hero.RadiusPx, to.x-from.x, to.y-from.y); isFree {
 				lengths[i][j] = math.Hypot(to.x-from.x, to.y-from.y)
@@ -640,42 +668,32 @@ func shortestWays(t *testing.T, room *testRoom) [][]place {
 			lengths[j][i] = lengths[i][j]
 		}
 	}
+	return lengths
+}
 
-	var ways [][]place
-	for first := range ends {
-		// Dijkstra: the nearest place that is not settled yet is settled next
-		px, from, isSettled := make([]float64, len(turns)), make([]int, len(turns)), make([]bool, len(turns))
-		for i := range px {
-			px[i] = math.Inf(1)
-		}
-		px[first] = 0
-		for {
-			nearest := -1
-			for i := range px {
-				if !isSettled[i] && !math.IsInf(px[i], 1) && (nearest < 0 || px[i] < px[nearest]) {
-					nearest = i
-				}
-			}
-			if nearest < 0 {
-				break
-			}
-			isSettled[nearest] = true
-			for i, length := range lengths[nearest] {
-				if px[nearest]+length < px[i] {
-					px[i], from[i] = px[nearest]+length, nearest
-				}
+// nearestFrom returns for each place the one before it on the shortest way from the first one, or -1 if there is no way. It is
+// Dijkstra's search: the nearest place that is not settled yet is settled next.
+func nearestFrom(lengths [][]float64, first int) []int {
+	dist, from, isSettled := make([]float64, len(lengths)), make([]int, len(lengths)), make([]bool, len(lengths))
+	for i := range dist {
+		dist[i], from[i] = math.Inf(1), -1
+	}
+	dist[first] = 0
+	for {
+		nearest := -1
+		for i := range dist {
+			if !isSettled[i] && !math.IsInf(dist[i], 1) && (nearest < 0 || dist[i] < dist[nearest]) {
+				nearest = i
 			}
 		}
-		for last := range first {
-			if !isSettled[last] {
-				t.Fatalf("there is no way from %v to %v", ends[first], ends[last])
+		if nearest < 0 {
+			return from
+		}
+		isSettled[nearest] = true
+		for i, length := range lengths[nearest] {
+			if dist[nearest]+length < dist[i] {
+				dist[i], from[i] = dist[nearest]+length, nearest
 			}
-			way := []place{ends[last]}
-			for i := last; i != first; i = from[i] {
-				way = append(way, turns[from[i]])
-			}
-			ways = append(ways, way)
 		}
 	}
-	return ways
 }
