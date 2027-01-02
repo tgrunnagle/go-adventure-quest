@@ -478,4 +478,4 @@ function drawFigure(name, pose, step, { w: width, h: height }) {
 const drawRoll = (pose, quarters, { w: width, h: height }) => (
     render(HERO_ROLLED, HERO, { width, height, up: height / 2, turn: turnOf(pose), pitch: quarters * Math.PI / 2 }));
 
-module.exports = { FIGURES, NPCS, OUTLINE, drawFigure, drawNPC, drawRoll };
+module.exports = { cloth, FIGURES, NPCS, OUTLINE, drawFigure, drawNPC, drawRoll };

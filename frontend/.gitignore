@@ -23,3 +23,6 @@ coverage/
 # Misc
 .cache/
 *.log
+
+# The page of generate-actor-art.js --preview
+.preview/

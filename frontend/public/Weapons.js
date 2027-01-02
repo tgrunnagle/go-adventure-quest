@@ -1,6 +1,10 @@
 import { wrapAngle } from './Aim.js';
 import { isFullyDrawn, raisedShare, RECOVERY, sweepAt, WINDUP } from './Animation.js';
 
+// The radius of a hero on the ground, from whose edge its blade reaches (radiusPx of the hero in
+// backend/pkg/quest/kinds.json, which a test compares)
+export const HERO_RADIUS_PX = 14;
+
 // The angle of a weapon at rest
 export const REST_RAD = 0.9;
 // How far back to one side a brute holds its maul while it winds up and charges
