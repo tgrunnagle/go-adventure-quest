@@ -141,9 +141,9 @@ sim time that the page shows. It is dimmed when it is empty, in the cooldown, wi
 **The mana bar**, blue, is below that, `mp` of `mmp`. It flashes in the same way when the player presses a spell that costs more than `mp` (`Game.warnWithoutCost()`, `flashMana()`).
 
 **Weapons of heroes.** `WEAPONS` in [Weapons.js](../../../frontend/public/Weapons.js) has what the client
-knows of each weapon by its ID: the name, damage and attack set that the page shows, its sprite on the
-ground, the reach and arc of its sweep, its frame and angle in the hands in each part of an attack, and the sound of its attack. A unit test
-compares the first three and the sweep with the server's `items.json`. An unknown weapon looks like a sword and is called
+knows of each weapon by its ID: the name, range of damage and attack set that the page shows, its sprite on the
+ground, the reach and arc of its sweep or the range of its bolts, its frame and angle in the hands in each part of an attack, and the sound of its attack. A unit test
+compares the first three, the sweep and the range with the server's `items.json`. An unknown weapon looks like a sword and is called
 by its ID. A hero's bow is fully drawn after `HERO_BOW_DRAW_SEC` (0.12 s), since its wind-up is shorter than
 the archer's.
 
@@ -174,10 +174,10 @@ opaque (`isSlow`, and `isFlat` of `Sprites.draw()`). Its weapon keeps its colour
 **Lengths and arcs of weapons.** A weapon, and the gap between it and the middle of its actor, are as long as the projection shows
 that way on the ground (`projectedLength()` in [Camera.js](../../../frontend/public/Camera.js)), and as thick in every direction (`ActorGameObject.drawWeapon()`).
 One that sweeps has a `sweep` with `reachPx` and `halfArcRad`, in its entry of `WEAPONS` or that of its enemy in `ENEMY_LOOKS`:
-its sprite is stretched so that its tip is at the end of the reach, the radius of the actor and `reachPx`, and the blade
+its sprite is stretched so that its tip is at the end of the reach, the radius of the actor and `reachPx`, so a greatsword is drawn longer than a sword, and the blade
 crosses exactly the arc in which it hits. The frame of such a weapon in `Sprites.js` has to end at its tip. The numbers repeat the
 server's `items.json` and `kinds.json`, which a unit test compares. For Bash and Whirl they come from the copy of
-`progression.json` (`sweepOfSkill()` in Progression.js), so the blade of a Whirl gets longer with Strength. Bows and the maul
+`progression.json`, with what the weapon in hand has more than `MELEE_SWEEP`, the sweep of its attack set (`sweepOfSkill()` in Progression.js). So the blade of a Whirl gets longer with Strength. Bows and the maul
 do not hit, and have the length of their sprite on the ground. What a guard holds across, the guard and a shield cover
 an angle and have no reach, so they are as large in every direction.
 

@@ -93,7 +93,7 @@ func newRules(room engine.Room) *rules {
 			enemy.dir = math.Pi / 2
 			enemy.live(mark.Center.X, mark.Center.Y)
 			r.place(enemy)
-			enemy.publish()
+			enemy.publish(nil)
 			r.actors = append(r.actors, enemy)
 			r.enemyIDs[enemy.GetID()] = true
 			room.AddObject(enemy)
@@ -113,6 +113,7 @@ func newRules(room engine.Room) *rules {
 func (r *rules) NewPlayer(join engine.Join) game_objects.GameObject {
 	r.readFallen() // The room may not have ticked since a boss fell in another zone
 	hero := newActor(join.PlayerID, join.Name, Hero, r.room.Clock())
+	hero.intn = r.room.Intn
 	hero.username, hero.account = join.Username, join.Account
 	hero.dir, hero.aim = math.Pi/2, math.Pi/2
 	saved := r.readSaved(join.Saved)
@@ -140,7 +141,7 @@ func (r *rules) NewPlayer(join engine.Join) game_objects.GameObject {
 	// Such as one that the account has just got, or whose player has another name now
 	hero.hasChanged = join.Saved != nil && saved.Username != savedName(hero)
 	r.place(hero)
-	hero.publish()
+	hero.publish(r.items)
 	r.actors = append(r.actors, hero)
 	return hero
 }
@@ -249,7 +250,7 @@ func (r *rules) AfterTick([]game_objects.GameObject) engine.TickResult {
 		if a.brain == nil {
 			a.goal = goal
 		}
-		if a.publish() {
+		if a.publish(r.items) {
 			result.Updated = append(result.Updated, a)
 		}
 	}
@@ -706,7 +707,7 @@ func (r *rules) Reset() {
 			a.live(r.spawnPlace(a))
 		}
 		r.place(a)
-		a.publish()
+		a.publish(r.items)
 	}
 }
 

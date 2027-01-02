@@ -34,11 +34,35 @@ var (
 	Shieldbearer, Warden    = enemyKind("shieldbearer"), enemyKind("warden")
 )
 
-// The weapons of the data file
+// The weapons that heroes have in the tests. Their least and most damage are equal, so that each test can say what a blow
+// does. Those of the data file are in realWeapons
 var (
-	Sword, Longsword = defaultWeapon, itemWeapon("longsword")
-	Bow, Greatsword  = itemWeapon("bow"), itemWeapon("greatsword")
+	Sword, Longsword = withDamage(defaultWeapon, 25), withDamage(itemWeapon("longsword"), 35)
+	Bow, Greatsword  = withDamage(itemWeapon("bow"), 15), withDamage(itemWeapon("greatsword"), 50)
 )
+
+// withDamage gives a weapon of the rules one damage, before any test runs.
+func withDamage(weapon *Weapon, damage int) *Weapon {
+	weapon.Damage = DamageRange{Min: damage, Max: damage}
+	return weapon
+}
+
+// attackOf returns the attack of a weapon of the tests with its damage.
+func attackOf(weapon *Weapon) *Attack {
+	attack := weapon.Primary
+	attack.Damage = weapon.Damage.Min
+	return &attack
+}
+
+// realWeapons are the weapons as the data file has them, with their ranges of damage, by ID.
+var realWeapons = func() map[string]*Weapon {
+	sword, items := mustParseItems(itemsFile)
+	weapons := map[string]*Weapon{sword.ID: sword}
+	for _, weapon := range items {
+		weapons[weapon.ID] = weapon
+	}
+	return weapons
+}()
 
 func itemWeapon(id string) *Weapon {
 	i := slices.IndexFunc(itemWeapons, func(weapon *Weapon) bool { return weapon.ID == id })
@@ -367,7 +391,7 @@ func TestMelee_ReachArcFactionAndWalls(t *testing.T) {
 
 		wantHealth := Skeleton.MaxHealth
 		if tt.want {
-			wantHealth -= Sword.Primary.Damage
+			wantHealth -= Sword.Damage.Min
 		}
 		if enemy.health != wantHealth || (len(events) == 1) != tt.want {
 			t.Errorf("%s: enemy health %d after %d hits, want %d", tt.name, enemy.health, len(events), wantHealth)
@@ -549,7 +573,7 @@ func TestKill_EveryoneWhoHarmed_GetsIt(t *testing.T) {
 	if len(died) != 1 || !reflect.DeepEqual(died[0].Data["killerIDs"], []string{"ben", "ann"}) {
 		t.Fatalf("deaths %v, want one by ben and ann", died)
 	}
-	if hits, want := len(ofType(events, EventActorHit)), Skeleton.MaxHealth/Sword.Primary.Damage; hits != want {
+	if hits, want := len(ofType(events, EventActorHit)), Skeleton.MaxHealth/Sword.Damage.Min; hits != want {
 		t.Errorf("the enemy took %d blows, want %d", hits, want)
 	}
 	stats := room.rules.Stats()
@@ -1193,6 +1217,8 @@ type seededFight struct {
 	starts      []place
 	// isDeathless is whether nobody ever dies
 	isDeathless bool
+	// afterReset is whether the fight is one after a reset, in a room that has been played in
+	afterReset bool
 }
 
 // play plays the fight, tick by tick. After each tick it calls check with the states of everything
@@ -1205,6 +1231,29 @@ func (f seededFight) play(t testing.TB, seed int64, ticks int, check func(room *
 	room := roomOn(t, engine.Options{}, gameMap)
 	script := rand.New(rand.NewSource(seed)) //nolint:gosec // G404: the test needs repeatable draws
 	heroes := []*Actor{room.join("ann"), room.join("ben"), room.join("cat"), room.join("dan")}
+	// Both begin at one time of the clock. After the strikes the heroes rest, as a reset leaves the pause of their stamina
+	const before = 3 * time.Second
+	if f.afterReset {
+		for range before / tick / 3 {
+			for _, hero := range heroes {
+				room.strikeAhead(hero)
+			}
+			room.run(tick)
+		}
+		room.run(before - before/3)
+		room.rules.Reset()
+	} else {
+		room.clock.Advance(before)
+		room.rules.Reset()
+	}
+	room.random.Seed(seed)
+	// Strikes draw their damage, also those with the sword, as with the weapons of the data file
+	for _, item := range room.rules.items {
+		item.weapon = realWeapons[item.weapon.ID]
+	}
+	for _, hero := range heroes {
+		room.arm(hero, realWeapons["sword"])
+	}
 	attributes := rand.New(rand.NewSource(seed)) //nolint:gosec // G404: the test needs repeatable draws
 	skills := rand.New(rand.NewSource(seed + 1)) //nolint:gosec // G404: the test needs repeatable draws
 	uses := rand.New(rand.NewSource(seed + 4))   //nolint:gosec // G404: the test needs repeatable draws
@@ -1298,7 +1347,7 @@ func (f seededFight) play(t testing.TB, seed int64, ticks int, check func(room *
 			for j, hero := range heroes {
 				hero.xp = levels.start(19)
 				if j%2 == 1 {
-					room.arm(hero, Bow)
+					hero.equipped.weapon = realWeapons["bow"]
 				}
 				spend(hero)
 			}
@@ -1359,10 +1408,24 @@ func TestSameInputs_SameGame(t *testing.T) {
 				return all
 			}
 			first, other := played(1), played(2)
+			tt.afterReset = true
+			for tick, states := range played(1) {
+				if !reflect.DeepEqual(states, first[tick]) {
+					t.Errorf("after a reset with the same seed the game is another one from tick %d on", tick)
+					break
+				}
+			}
+			tt.afterReset = false
+			damages := make(map[any]bool)
 			foundWay, hasSide, hasRaiders, foundPosts := false, false, false, make(map[place]bool)
 			hows, attrs, skills := make(map[any]bool), make(map[any]bool), make(map[string]bool)
 			hasBulwark, hasTaunted, hasExploded, hasSlowed, hasChained, used := false, false, false, false, false, make(map[any]bool)
 			tt.play(t, 1, ticks, func(room *testRoom, tick int, states []map[string]interface{}, events []*game_objects.GameEvent) {
+				for _, event := range ofType(events, EventActorHit) {
+					if id, _ := event.Data["attackerID"].(string); !strings.HasPrefix(id, "enemy-") {
+						damages[event.Data["damage"]] = true
+					}
+				}
 				for _, event := range ofType(events, EventActorDefended) {
 					hows[event.Data["how"]] = true
 				}
@@ -1396,6 +1459,9 @@ func TestSameInputs_SameGame(t *testing.T) {
 			}
 			if reflect.DeepEqual(first[ticks-1], other[ticks-1]) {
 				t.Error("other inputs give the same game: the script does nothing")
+			}
+			if len(damages) < 5 {
+				t.Errorf("the hits of a hero do %v damage, want many", damages)
 			}
 			types, kinds, attacks, acts := make(map[any]bool), make(map[any]bool), make(map[any]bool), make(map[any]bool)
 			for _, states := range first {

@@ -1,4 +1,4 @@
-import { weaponOf } from './Weapons.js';
+import { MELEE_SWEEP, weaponOf } from './Weapons.js';
 
 // How experience gives levels, and levels attributes and skills: the numbers of backend/pkg/quest/progression.json, which a test compares
 export const LAST_LEVEL = 20;
@@ -166,21 +166,34 @@ export function slotsOf(hero) {
     return Array.from({ length: SLOT_COUNT }, (_, i) => ids[i] || null);
 }
 
-// The sweep of an active skill of a hero, as that of a weapon in Weapons.js, or null for a shot, a spell, which
+// The sweep of an active skill of a hero, as that of a weapon in Weapons.js and with what the weapon in hand has more than
+// its attack set, as on the server (Attack.follow()), or null for a shot, a spell, which
 // no weapon strikes, or a skill that the client does not know
 export function sweepOfSkill(hero, id) {
     const known = ACTIVE_SKILLS.find(({ skill }) => skill === id);
     if (known?.active.attack.mechanic !== 'sweep' || known.active.mana) return null;
     const { attribute, active: { attack: { reachPx, halfArcRad }, perPoint } } = known;
     const points = parsePoints(hero.attrs).get(attribute) ?? 0;
-    // The server has a little more than half a turn for all the way round
-    return { reachPx: reachPx + points * (perPoint?.reachPx ?? 0), halfArcRad: Math.min(Math.PI, halfArcRad) };
+    const sweep = weaponOf(hero.wpn).sweep ?? MELEE_SWEEP;
+    return {
+        reachPx: reachPx + sweep.reachPx - MELEE_SWEEP.reachPx + points * (perPoint?.reachPx ?? 0),
+        // To each side it goes half a turn at most
+        halfArcRad: Math.min(Math.PI, halfArcRad + sweep.halfArcRad - MELEE_SWEEP.halfArcRad),
+    };
 }
 
 // Numbers by the IDs of what they are of, from a text of the server: points or ranks such as 'str:2,con:1', or the ends
 // of cooldowns such as 'bash:1234'
 export function parsePoints(text) {
     return new Map((text || '').split(',').filter(Boolean).map(part => part.split(':')).map(([id, points]) => [id, Number(points)]));
+}
+
+// How long the attacks of a hero take now, from the text of the server (timesText): of a weapon by its ID, and of an active
+// skill with a weapon by both, such as 'sword+bash', as { windupMs, recoveryMs, cooldownMs }. The last is of a skill only
+export function parseTimes(text) {
+    return new Map((text || '').split(',').filter(Boolean).map(part => part.split(':')).map(([id, windupMs, recoveryMs, cooldownMs]) => (
+        [id, { windupMs: Number(windupMs), recoveryMs: Number(recoveryMs), ...(cooldownMs && { cooldownMs: Number(cooldownMs) }) }]
+    )));
 }
 
 const sumOf = (points) => [...points.values()].reduce((sum, n) => sum + n, 0);
@@ -197,18 +210,28 @@ function damagePercentOf(hero, attackSet) {
     return given.reduce((sum, { points, damagePercent }) => sum + points * damagePercent, 100);
 }
 
-// The damage that a hero does with a weapon of an attack set, rounded as on the server: halves up
+// A range with something done to both of its ends
+const mapRange = ({ min, max }, change) => ({ min: change(min), max: change(max) });
+
+// A range for people, such as 22\u201328, or one number if both ends are equal
+export const rangeText = ({ min, max }) => (min === max ? String(min) : `${min}\u2013${max}`);
+
+// The range of the damage that a hero does with a weapon of an attack set whose range is damage, each end rounded as on the
+// server: halves up
 export function damageOf(hero, damage, attackSet) {
-    return Math.floor((damage * damagePercentOf(hero, attackSet) + 50) / 100);
+    const percent = damagePercentOf(hero, attackSet);
+    return mapRange(damage, drawn => Math.floor((drawn * percent + 50) / 100));
 }
 
-// What an active skill does at a rank with a weapon of its attack set: the damage of its blow or of each of its bolts
+// What an active skill does at a rank with a weapon of its attack set: the range of the damage of its blow or of each of its
+// bolts, as one draw counts for all of them
 function activeDamage(hero, { active }, weaponDamage, rank) {
-    if (rank === 0) return 0;
+    if (rank === 0) return { min: 0, max: 0 };
     const { attackSet, damagePercent, damagePercentPerRank, synergy } = active;
     const given = synergy ? (parsePoints(hero.skills).get(synergy.skill) ?? 0) * synergy.damagePercentPerRank : 0;
     const percent = damagePercent + (rank - 1) * damagePercentPerRank + given;
-    return Math.floor((weaponDamage * damagePercentOf(hero, attackSet) * percent + 5000) / 10000);
+    const ofHero = damagePercentOf(hero, attackSet);
+    return mapRange(weaponDamage, drawn => Math.floor((drawn * ofHero * percent + 5000) / 10000));
 }
 
 // What an active skill costs and how long it cools down with points on the attribute of its tree, for people
@@ -269,7 +292,7 @@ function activeRow(hero, known, rank) {
     if (!attackSet) return tauntRow(hero, known, rank);
     const weapon = weaponOf(hero.wpn);
     const points = parsePoints(hero.attrs).get(attribute) ?? 0;
-    const damage = (atRank) => `${bolts ? `${bolts} \u00d7 ` : ''}${activeDamage(hero, known, weapon.damage, atRank)}`;
+    const damage = (atRank) => `${bolts ? `${bolts} \u00d7 ` : ''}${rangeText(activeDamage(hero, known, weapon.damage, atRank))}`;
     const isRight = weapon.attackSet === attackSet;
     const from = synergy && SKILLS.find(({ skill }) => skill === synergy.skill).name;
     return {

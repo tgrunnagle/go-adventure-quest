@@ -30,7 +30,7 @@ func TestFire_Numbers(t *testing.T) {
 	t.Parallel()
 	check := func(what string, hero *Actor, skill string, damage int, mana float64, cooldown time.Duration) {
 		t.Helper()
-		use := hero.use(levels.skill(skill))
+		use := hero.use(levels.skill(skill), hero.weapon())
 		if use.attack.Damage != damage || math.Abs(use.cost-mana) > 1e-9 || use.cooldown != cooldown {
 			t.Errorf("%s: %s does %d damage for %v mana and %v, want %d, %v and %v", what, skill, use.attack.Damage, use.cost, use.cooldown, damage, mana, cooldown)
 		}

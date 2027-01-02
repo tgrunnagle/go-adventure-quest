@@ -62,17 +62,17 @@ starts at 10 (`start`), and each point raises one by 1:
 
 | Strength or Dexterity | 10 | 15 | 20 | 30 | 40 | 67 |
 |---|---|---|---|---|---|---|
-| Sword | 25 | 26 | 28 | 30 | 33 | 39 |
-| Longsword | 35 | 37 | 39 | 42 | 46 | 55 |
-| Greatsword | 50 | 53 | 55 | 60 | 65 | 79 |
-| Bow | 15 | 16 | 17 | 18 | 20 | 24 |
+| Sword | 22–28 | 23–29 | 24–31 | 26–34 | 29–36 | 35–44 |
+| Longsword | 34–56 | 36–59 | 37–62 | 41–67 | 44–73 | 53–88 |
+| Greatsword | 50–90 | 53–95 | 55–99 | 60–108 | 65–117 | 79–141 |
+| Bow | 12–18 | 13–19 | 13–20 | 14–22 | 16–23 | 19–28 |
 
 | Constitution | 10 | 20 | 40 | 67 |
 |---|---|---|---|---|
 | Full health | 100 | 120 | 160 | 214 |
 | Full stamina | 100 | 110 | 130 | 157 |
 
-Damage is rounded to the nearest whole number, halves up, once all percentages of attributes and [skills](#skills) are added up. An attribute also makes the [active skills](#active-skills) of its tree better. Nothing else changes: how fast a hero walks, rolls and attacks, and what its
+These are the least and the most that an attack can [draw](items.md#weapons-and-attack-sets). What it draws is rounded to the nearest whole number, halves up, once all percentages of attributes and [skills](#skills) are added up. An attribute also makes the [active skills](#active-skills) of its tree better. Nothing else changes: how fast a hero walks, rolls and attacks, and what its
 other moves cost.
 
 **One function works these numbers out**: `Actor.numbers()`. The rules read them nowhere else, so whatever else makes a hero
@@ -106,14 +106,14 @@ The passive ones are:
 
 | Rank | 0 | 1 | 2 | 3 | 4 | 5 |
 |---|---|---|---|---|---|---|
-| Sword | 25 | 27 | 29 | 31 | 33 | 35 |
-| Longsword | 35 | 38 | 41 | 43 | 46 | 49 |
-| Greatsword | 50 | 54 | 58 | 62 | 66 | 70 |
-| Bow | 15 | 16 | 17 | 19 | 20 | 21 |
+| Sword | 22–28 | 24–30 | 26–32 | 27–35 | 29–37 | 31–39 |
+| Longsword | 34–56 | 37–60 | 39–65 | 42–69 | 45–74 | 48–78 |
+| Greatsword | 50–90 | 54–97 | 58–104 | 62–112 | 66–119 | 70–126 |
+| Bow | 12–18 | 13–19 | 14–21 | 15–22 | 16–24 | 17–25 |
 | Stamina for a blow of 20, with Bulwark | 30 | 28.2 | 26.4 | 24.6 | 22.8 | 21 |
 
-- **Damage**: the percentages of the attribute and the skill add up. With 20 Strength and rank 5 a sword does 25 × (1 + 0.10 + 0.40) = 37.5,
-  so 38.
+- **Damage**: the percentages of the attribute and the skill add up. With 20 Strength and rank 5 a sword that draws 25 does 25 × (1 + 0.10 + 0.40) = 37.5,
+  so 38, and at all it does 33–42.
 - **Health and stamina**: the percentage is of what Constitution gives, rounded to the nearest whole number, halves up:
 
 | Constitution | Health at rank 0, 1, 5 of Vigor | Stamina at rank 0, 1, 5 of Deep Breath |
@@ -134,7 +134,7 @@ with the weapons of one attack set, and [Challenge](#challenge) and the [spells]
 | ID, tree | `bash`, Blade | `whirl`, Blade | `heavy`, Bow | `volley`, Bow |
 | Needs | | 20 Strength, and 1 rank of Bash | | 20 Dexterity, and 1 rank of Heavy Shot |
 | Works with | `melee` | `melee` | `ranged` | `ranged` |
-| [Mechanic](quest.md#attack-mechanics) | Sweep, as wide and far as that of a sword | Sweep all round, 40 px from the edge | A bolt of 8 px radius, 520 px/s, for 420 px | 3 bolts 0.2 rad apart, else as those of a bow |
+| [Mechanic](quest.md#attack-mechanics) | Sweep, 34 px from the edge and 1.05 rad to each side | Sweep all round, 40 px from the edge | A bolt of 8 px radius, 520 px/s, for 420 px | 3 bolts 0.2 rad apart, else as those of a bow |
 | Wind-up, recovery | 300 ms, 400 ms | 220 ms, 380 ms | 500 ms, 400 ms | 300 ms, 400 ms |
 | Damage at rank 1, and for each further rank | 150%, 25% | 110%, 15% | 200%, 30% | 70%, 10% for each bolt |
 | **Synergy**: more for each rank of another skill | | 5% for Bash | | 3% for Heavy Shot |
@@ -142,12 +142,21 @@ with the weapons of one attack set, and [Challenge](#challenge) and the [spells]
 | Cooldown | 4 s | 6 s | 4 s | 6 s |
 | Besides | [Staggers](defence.md#the-stagger) whom it harms for 600 ms | | | Each bolt can hit another enemy |
 
-- **Damage** is a percentage of that of the weapon in hand with all that attributes and passive skills give, and rounded once, halves up: at rank 1 with a
-  sword and no points Bash does 25 × 1.5 = 37.5, so 38, and a bolt of Heavy Shot with a bow 30.
+- **Damage** is a percentage of what the weapon in hand [draws](items.md#weapons-and-attack-sets), with all that attributes and passive skills give, and rounded once, halves up: at rank 1 with a
+  sword that draws 25 and no points Bash does 25 × 1.5 = 37.5, so 38. Its range is 33–42, and that of a bolt of Heavy Shot with a bow 24–36.
+- **The weapon in hand** changes Bash, Whirl, Heavy Shot and Volley: the numbers above are those with a sword or a bow, and what the strike of a weapon has
+  more than that of [its attack set](items.md#weapons-and-attack-sets) is added (`Attack.follow()`). That is the wind-up, the recovery, the reach or the range, and the half arc, up to half a turn. Neither the
+  cost nor the cooldown follows, and Challenge and the spells are the same with any weapon.
+
+| Wind-up, recovery, reach at 10 Strength | Sword | Longsword | Greatsword |
+|---|---|---|---|
+| Bash | 300 ms, 400 ms, 34 px | 400 ms, 600 ms, 46 px | 510 ms, 790 ms, 60 px, and 1.3 rad to each side |
+| Whirl | 220 ms, 380 ms, 40 px | 320 ms, 580 ms, 52 px | 430 ms, 770 ms, 66 px |
+
 - **Each point on the attribute of the tree** makes the cooldown 0.5% shorter and the use 0.25% cheaper (`activePerPoint`). It
   also gives Whirl 0.5 px of reach, and the bolts of the two skills of the bow 2 px of range (`perPoint`), and to the spells 1% of damage.
 - **All of it is settled as the wind-up begins** (`Actor.use()`, `Actor.begin()`): the damage, the reach, the cost and the end of the cooldown. No moved point and
-  no new weapon changes it after that.
+  no new weapon changes it after that. `Actor.use()` has the percentage of the damage, which is drawn only once the use is paid.
 - **It is one thing at a time** with attacks, rolls and staggers, and its press [waits](defence.md#one-thing-at-a-time) for 250 ms as theirs do, also for the
   end of its cooldown or for the right weapon (`Actor.canUse()`). It can start with any stamina above 0, but a spell only with its whole mana.
 

@@ -81,7 +81,7 @@ they were connected, and what is saved. A room of a training game is the only on
 **Construction options:** `NewGameRoom`, `NewGameRoomWithTickConfig` and
 `NewGameRoomWithTrainingConfig` build wall-clock rooms. `WithClock(clock)` runs the room on a
 different sim clock (see [Sim clock](physics.md#sim-clock)). `WithSeed(seed)` seeds the
-room's random source (`Room.Intn()`), which the rules may draw from and the quest does not; without it the
+room's random source (`Room.Intn()`), from which the quest draws the damage of attacks; without it the
 room seeds itself from real entropy. `AsStepped()` makes a stepped room on a new manual clock. Objects
 handle an event in the order they subscribed (the map's objects first), so two rooms with the same
 seed, map and manual clock, fed the same inputs at the same ticks, play out the same game.

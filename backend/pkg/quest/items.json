@@ -12,9 +12,15 @@
   },
   "defaultWeapon": "sword",
   "weapons": [
-    {"weapon": "sword", "name": "Sword", "damage": 25, "attackSet": "melee", "stamina": 15},
-    {"weapon": "longsword", "name": "Longsword", "cell": "L", "damage": 35, "attackSet": "melee", "stamina": 20},
-    {"weapon": "bow", "name": "Bow", "cell": "W", "damage": 15, "attackSet": "ranged", "stamina": 12},
-    {"weapon": "greatsword", "name": "Greatsword", "damage": 50, "attackSet": "melee", "stamina": 30}
+    {"weapon": "sword", "name": "Sword", "damage": {"min": 22, "max": 28}, "attackSet": "melee", "stamina": 15},
+    {
+      "weapon": "longsword", "name": "Longsword", "cell": "L", "damage": {"min": 34, "max": 56}, "attackSet": "melee", "stamina": 26,
+      "primary": {"windupMs": 240, "recoveryMs": 460, "reachPx": 46}
+    },
+    {"weapon": "bow", "name": "Bow", "cell": "W", "damage": {"min": 12, "max": 18}, "attackSet": "ranged", "stamina": 12},
+    {
+      "weapon": "greatsword", "name": "Greatsword", "damage": {"min": 50, "max": 90}, "attackSet": "melee", "stamina": 38,
+      "primary": {"windupMs": 350, "recoveryMs": 650, "reachPx": 60, "halfArcRad": 1.3}
+    }
   ]
 }

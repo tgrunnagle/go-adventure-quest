@@ -8,9 +8,10 @@ import { Constants } from '../public/Constants.js';
 import { GameStateManager } from '../public/GameStateManager.js';
 import { RENDERERS } from '../public/game_objects/registry.js';
 import { ENEMY_LOOKS, FACINGS, facingOf } from '../public/game_objects/ActorGameObject.js';
-import { ACTIVE_PER_POINT, ATTRIBUTES, damageOf, heroSheet, LAST_LEVEL, levelShare, levelStart, POINTS_PER_LEVEL, SKILL_POINTS_PER_LEVEL, SKILL_TREES, XP_FACTOR } from '../public/Progression.js';
+import { weaponsOf } from '../public/Inventory.js';
+import { ACTIVE_PER_POINT, ATTRIBUTES, damageOf, heroSheet, LAST_LEVEL, levelShare, levelStart, POINTS_PER_LEVEL, rangeText, SKILL_POINTS_PER_LEVEL, SKILL_TREES, XP_FACTOR } from '../public/Progression.js';
 import { SOUNDS } from '../public/Sounds.js';
-import { DEFAULT_WEAPON, REST_RAD, weaponAngle, WEAPONS } from '../public/Weapons.js';
+import { DEFAULT_WEAPON, MELEE_SWEEP, REST_RAD, weaponAngle, WEAPONS } from '../public/Weapons.js';
 import { ROOM_THEMES } from '../public/RoomThemes.js';
 import { ACTOR_POSES, backdropSheet, FRAMES, SHEETS, sprites } from '../public/Sprites.js';
 import { assertNear, FakeCanvas, fakeClock, installFakeBrowser, playInWindow, shownAt } from './fake-browser.mjs';
@@ -598,12 +599,16 @@ test('AC1.2: in 16 directions the tip of a weapon that strikes is at the end of 
     const swingSec = { whirl: 0.28, bash: 0.16 };
     for (const [actorState, frame, reachPx] of [
         [hero('ann', { wpn: 'sword' }), 'sword', 48],
-        [hero('ann', { wpn: 'longsword' }), 'longsword', 48],
-        [hero('ann', { wpn: 'greatsword' }), 'greatsword', 48],
+        [hero('ann', { wpn: 'longsword' }), 'longsword', 60],
+        [hero('ann', { wpn: 'greatsword' }), 'greatsword', 74],
         [hero('ann', { wpn: 'sword', atk: 'bash' }), 'sword', 48],
+        [hero('ann', { wpn: 'longsword', atk: 'bash' }), 'longsword', 60],
+        [hero('ann', { wpn: 'greatsword', atk: 'bash' }), 'greatsword', 74],
+        [hero('ann', { wpn: 'sword', atk: 'whirl' }), 'sword', 54],
         // 20 Strength is 10 points
         [hero('ann', { wpn: 'sword', atk: 'whirl', attrs: 'str:10' }), 'sword', 59],
-        [hero('ann', { wpn: 'longsword', atk: 'whirl', attrs: 'con:5' }), 'longsword', 54],
+        [hero('ann', { wpn: 'longsword', atk: 'whirl', attrs: 'con:5' }), 'longsword', 66],
+        [hero('ann', { wpn: 'greatsword', atk: 'whirl' }), 'greatsword', 80],
         [enemy('bones', { kind: 'skeleton' }), 'boneClub', 42],
         [enemy('bones', { kind: 'marauder' }), 'axe', 42],
         [enemy('bones', { kind: 'shieldbearer' }), 'mace', 42],
@@ -658,8 +663,9 @@ test('AC1.4: the page has the reach and the arc of each sweep of the server, and
         ann.setServerState(hero('ann', state));
         return ann.sweep;
     };
-    for (const { weapon, attackSet } of weapons) {
-        const sweep = sweepIn(attackSets[attackSet].primary);
+    assert.deepEqual(MELEE_SWEEP, sweepIn(attackSets.melee.primary));
+    for (const { weapon, attackSet, primary } of weapons) {
+        const sweep = sweepIn({ ...attackSets[attackSet].primary, ...primary });
         assert.deepEqual(WEAPONS.get(weapon).sweep, sweep, weapon);
         assert.deepEqual(sweepOf({ wpn: weapon }), sweep, weapon);
         if (sweep) assertEndsAt(ann, sweep, weapon);
@@ -679,10 +685,20 @@ test('AC1.4: the page has the reach and the arc of each sweep of the server, and
             assert.deepEqual(sweepOf({ wpn: 'sword', atk: skill }), sweepOf({ wpn: 'sword' }), skill);
             continue;
         }
-        const { reachPx, halfArcRad } = sweepOf({ wpn: 'sword', atk: skill });
-        assert.equal(reachPx, attack.reachPx, skill);
-        assertNear(halfArcRad, Math.min(Math.PI, attack.halfArcRad), skill);
-        assertEndsAt(ann, attack, skill);
+        for (const { weapon, primary } of weapons.filter(({ attackSet }) => attackSet === 'melee')) {
+            const own = { ...MELEE_SWEEP, ...primary };
+            const { reachPx, halfArcRad } = sweepOf({ wpn: weapon, atk: skill });
+            assert.equal(reachPx, attack.reachPx + own.reachPx - MELEE_SWEEP.reachPx, `${skill} with a ${weapon}`);
+            assertNear(halfArcRad, Math.min(Math.PI, attack.halfArcRad + own.halfArcRad - MELEE_SWEEP.halfArcRad), `${skill} with a ${weapon}`);
+            assertEndsAt(ann, { halfArcRad }, `${skill} with a ${weapon}`);
+        }
+    }
+    // AC3.3: how far to each side a strike and Bash go
+    for (const [wpn, halfArcRad] of [['sword', 1.05], ['longsword', 1.05], ['greatsword', 1.3]]) {
+        for (const atk of ['', 'bash']) {
+            assertNear(sweepOf({ wpn, atk }).halfArcRad, halfArcRad, `${atk} with a ${wpn}`);
+            assertEndsAt(ann, { halfArcRad }, `${atk} with a ${wpn}`);
+        }
     }
     // What the page does not know
     const sword = shapeOf(t, hero('ann', { wpn: 'sword' }), 'sword', 'recovery', 1);
@@ -1098,10 +1114,12 @@ test('the ground repeats at its own size over a large world', () => {
 
 test('the client knows every weapon of the server, with its numbers', () => {
     const file = new URL('../../backend/pkg/quest/items.json', import.meta.url);
-    const { defaultWeapon, weapons } = JSON.parse(readFileSync(file, 'utf8'));
+    const { attackSets, defaultWeapon, weapons } = JSON.parse(readFileSync(file, 'utf8'));
     assert.equal(DEFAULT_WEAPON, defaultWeapon);
-    const known = [...WEAPONS].map(([weapon, { name, damage, attackSet }]) => ({ weapon, name, damage, attackSet }));
-    assert.deepEqual(known, weapons.map(({ weapon, name, damage, attackSet }) => ({ weapon, name, damage, attackSet })));
+    const known = [...WEAPONS].map(([weapon, { name, damage, attackSet, rangePx }]) => ({ weapon, name, damage, attackSet, rangePx }));
+    assert.deepEqual(known, weapons.map(({ weapon, name, damage, attackSet, primary }) => (
+        { weapon, name, damage, attackSet, rangePx: { ...attackSets[attackSet].primary, ...primary }.boltRangePx }
+    )));
 });
 
 // What an item on the ground draws from the quest sheet
@@ -1346,7 +1364,7 @@ test('the window of a hero shows its skills, what they give and what is missing,
     assert.deepEqual(first.trees.map(({ name, skills }) => [name, ...skills.map(({ id }) => id)]), [['Blade', 'edge', 'bash', 'whirl'], ['Bow', 'flight', 'heavy', 'volley'], ['Endurance', 'vigor', 'breath', 'bulwark', 'challenge'], ['Fire', 'warmth', 'firebolt', 'fireball'],
         ['Frost', 'chill', 'icebolt', 'nova'], ['Lightning', 'storm', 'lightning', 'chain']]);
     assert.deepEqual(first.trees.flatMap(({ skills }) => skills).map(({ name, rank, lastRank, now, next }) => [name, rank, lastRank, now, next]), [
-        ['Sharp Edge', 0, 5, '+0% melee damage', '+8%'], ['Bash', 0, 5, '0 damage', '38'], ['Whirl', 0, 5, '0 damage', '28'],
+        ['Sharp Edge', 0, 5, '+0% melee damage', '+8%'], ['Bash', 0, 5, '0 damage', '33\u201342'], ['Whirl', 0, 5, '0 damage', '24\u201331'],
         ['True Flight', 0, 5, '+0% ranged damage', '+8%'], ['Heavy Shot', 0, 5, null, null], ['Volley', 0, 5, null, null], ['Vigor', 0, 5, '+0% health', '+8%'],
         ['Deep Breath', 0, 5, '+0% stamina', '+6%'], ['Bulwark', 0, 5, '\u22120% stamina for a blocked blow', '\u22126%'],
         ['Challenge', 0, 5, 'Heals 0', 20],
@@ -1390,7 +1408,7 @@ test('the window shows the damage, the cost and the cooldown of an active skill,
         const { now, next, details, needsWeapon } = row(state, id);
         return [now, next, details, needsWeapon];
     };
-    assert.deepEqual(shown({ attrs: 'str:3', skills: 'bash:1' }, 'bash'), ['39 damage', '45', '25 stamina, 3.94 s cooldown', null]);
+    assert.deepEqual(shown({ attrs: 'str:3', skills: 'bash:1' }, 'bash'), ['34\u201343 damage', '40\u201350', '25 stamina, 3.94 s cooldown', null]);
     assert.deepEqual(shown({ attrs: 'str:3', skills: 'bash:1', wpn: 'bow' }, 'bash'), [null, null, '25 stamina, 3.94 s cooldown', 'Needs a melee weapon']);
     assert.deepEqual(shown({ attrs: 'str:3', skills: 'bash:1' }, 'heavy'), [null, null, '25 stamina, 4 s cooldown', 'Needs a ranged weapon']);
     assert.deepEqual(shown({ wpn: 'halberd' }, 'bash').at(-1), 'Needs a melee weapon');
@@ -1403,10 +1421,10 @@ test('the window shows the damage, the cost and the cooldown of an active skill,
     ]) assert.deepEqual(shown({ attrs, skills: 'challenge:1', wpn: 'bow' }, 'challenge'), [now, next, details, null]);
     assert.deepEqual(shown({ attrs: 'con:57', skills: 'challenge:5' }, 'challenge').slice(0, 2), ['Heals 68', null]);
     for (const [id, attribute, first, passive, wpn, want, [cost, cooldown], bonus] of [
-        ['bash', 'str', null, 'edge', 'sword', ['38', '41', '63', '123'], [22, '2.86']],
-        ['whirl', 'str', 'bash', 'edge', 'sword', ['29', '32', '44', '96'], [31, '4.29'], '+25% from Bash, 5% for each rank. '],
-        ['heavy', 'dex', null, 'flight', 'bow', ['30', '33', '48', '95'], [22, '2.86']],
-        ['volley', 'dex', 'heavy', 'flight', 'bow', ['3 \u00d7 11', '3 \u00d7 12', '3 \u00d7 17', '3 \u00d7 37'], [25, '4.29'], '+15% from Heavy Shot, 3% for each rank. '],
+        ['bash', 'str', null, 'edge', 'sword', ['33\u201342', '36\u201346', '55\u201370', '108\u2013138'], [22, '2.86']],
+        ['whirl', 'str', 'bash', 'edge', 'sword', ['25\u201332', '28\u201335', '39\u201349', '85\u2013108'], [31, '4.29'], '+25% from Bash, 5% for each rank. '],
+        ['heavy', 'dex', null, 'flight', 'bow', ['24\u201336', '26\u201340', '38\u201358', '76\u2013113'], [22, '2.86']],
+        ['volley', 'dex', 'heavy', 'flight', 'bow', ['3 \u00d7 9\u201313', '3 \u00d7 10\u201314', '3 \u00d7 14\u201320', '3 \u00d7 30\u201344'], [25, '4.29'], '+15% from Heavy Shot, 3% for each rank. '],
     ]) {
         [[0, 1, 1, 0], [10, 1, 1, 0], [0, 5, 1, 0], [57, 5, 5, 5]].forEach(([points, rank, firstRank, passiveRank], i) => {
             const ranks = { [id]: rank, [passive]: passiveRank, ...(first ? { [first]: firstRank } : {}) };
@@ -1691,26 +1709,46 @@ test('a point that a learned skill needs cannot be taken back, and the window sa
     assert.deepEqual(held(11, 'vigor:2,bulwark:2'), [free, none, free, none, free]);
 });
 
+// AC3.2
+test('the inventory says what each weapon does with the points of the hero, and how fast and how far', () => {
+    const times = 'sword:140:260,longsword:240:460,bow:250:350,greatsword:350:650,halberd:1:2';
+    const items = ['bow', 'greatsword', 'halberd', 'longsword'].map(kind => ({ objectType: 'item', id: kind, kind, own: 'ann' }));
+    const shown = (state) => {
+        const { gameObjects } = questWith(...items);
+        return weaponsOf(gameObjects, hero('ann', state)).map(({ name, details }) => [name, details]);
+    };
+    assert.deepEqual(shown({ times }), [
+        ['Sword', '22\u201328 damage, melee, 0.4 s, reach 34'], ['Longsword', '34\u201356 damage, melee, 0.7 s, reach 46'],
+        ['Bow', '12\u201318 damage, ranged, 0.6 s, range 360'], ['Greatsword', '50\u201390 damage, melee, 1 s, reach 60'], ['halberd', null],
+    ]);
+    assert.equal(shown({ times, attrs: 'str:3' })[0][1], '23\u201329 damage, melee, 0.4 s, reach 34');
+    // The time is that of the server
+    assert.equal(shown({ times: 'sword:150:300' })[0][1], '22\u201328 damage, melee, 0.45 s, reach 34');
+    assert.equal(shown({})[0][1], '22\u201328 damage, melee, reach 34');
+    assert.equal(rangeText({ min: 5, max: 5 }), '5');
+});
+
 test('the damage of a weapon is that of the server for every table value, and the other attribute changes nothing', () => {
+    const ends = (state, [min, max], set) => Object.values(damageOf(state, { min, max }, set));
     for (const [damage, id, attackSet, other, want] of [
-        [25, 'str', 'melee', 'ranged', [25, 26, 28, 30, 33, 39]],
-        [35, 'str', 'melee', 'ranged', [35, 37, 39, 42, 46, 55]],
-        [15, 'dex', 'ranged', 'melee', [15, 16, 17, 18, 20, 24]],
+        [[22, 28], 'str', 'melee', 'ranged', [[22, 28], [23, 29], [24, 31], [26, 34], [29, 36], [35, 44]]],
+        [[34, 56], 'str', 'melee', 'ranged', [[34, 56], [36, 59], [37, 62], [41, 67], [44, 73], [53, 88]]],
+        [[12, 18], 'dex', 'ranged', 'melee', [[12, 18], [13, 19], [13, 20], [14, 22], [16, 23], [19, 28]]],
     ]) {
-        const damages = (set) => [0, 5, 10, 20, 30, 57].map(points => damageOf({ attrs: points ? `${id}:${points}` : '' }, damage, set));
+        const damages = (set) => [0, 5, 10, 20, 30, 57].map(points => ends({ attrs: points ? `${id}:${points}` : '' }, damage, set));
         assert.deepEqual(damages(attackSet), want);
         assert.deepEqual(damages(other), want.map(() => damage));
     }
     // At each rank of a skill, and at rank 5 with 20 and 67 of the attribute
     for (const [damage, skill, id, attackSet, other, want, more] of [
-        [25, 'edge', 'str', 'melee', 'ranged', [25, 27, 29, 31, 33, 35], [38, 49]],
-        [35, 'edge', 'str', 'melee', 'ranged', [35, 38, 41, 43, 46, 49], [53, 69]],
-        [15, 'flight', 'dex', 'ranged', 'melee', [15, 16, 17, 19, 20, 21], [23, 30]],
+        [[22, 28], 'edge', 'str', 'melee', 'ranged', [[22, 28], [24, 30], [26, 32], [27, 35], [29, 37], [31, 39]], [[33, 42], [43, 55]]],
+        [[34, 56], 'edge', 'str', 'melee', 'ranged', [[34, 56], [37, 60], [39, 65], [42, 69], [45, 74], [48, 78]], [[51, 84], [67, 110]]],
+        [[12, 18], 'flight', 'dex', 'ranged', 'melee', [[12, 18], [13, 19], [14, 21], [15, 22], [16, 24], [17, 25]], [[18, 27], [24, 35]]],
     ]) {
-        const damages = (set) => want.map((_, rank) => damageOf({ attrs: '', skills: rank ? `${skill}:${rank}` : '' }, damage, set));
+        const damages = (set) => want.map((_, rank) => ends({ attrs: '', skills: rank ? `${skill}:${rank}` : '' }, damage, set));
         assert.deepEqual(damages(attackSet), want);
         assert.deepEqual(damages(other), want.map(() => damage));
-        assert.deepEqual([10, 57].map(points => damageOf({ attrs: `${id}:${points}`, skills: `${skill}:5` }, damage, attackSet)), more);
+        assert.deepEqual([10, 57].map(points => ends({ attrs: `${id}:${points}`, skills: `${skill}:5` }, damage, attackSet)), more);
     }
 });
 
@@ -1757,14 +1795,16 @@ test('AC3.2: Y of a controller picks up and RB takes the next weapon, once for e
 
 test('AC3.1: the page hears what the hero has, only when that changes', async (t) => {
     const { game, update } = await gameWithItems(t);
+    const times = 'sword:140:260,bow:250:350';
+    update(hero(PLAYER_ID, { times }));
     const heard = [];
     game.options.onInventoryChange = (inventory) => heard.push(inventory);
-    const sword = { id: '', name: 'Sword', damage: 25, attackSet: 'melee' };
-    const bow = { id: 'a', name: 'Bow', damage: 15, attackSet: 'ranged' };
+    const sword = { id: '', name: 'Sword', attackSet: 'melee', details: '22\u201328 damage, melee, 0.4 s, reach 34' };
+    const bow = { id: 'a', name: 'Bow', attackSet: 'ranged', details: '12\u201318 damage, ranged, 0.6 s, range 360' };
     update(mine('a'));
-    update(hero(PLAYER_ID, { x: 1010 }));
-    update(hero(PLAYER_ID, { x: 1020, wpn: 'bow', eq: 'a' }));
-    update(hero(PLAYER_ID, { dead: true, wpn: 'bow', eq: 'a' }));
+    update(hero(PLAYER_ID, { x: 1010, times }));
+    update(hero(PLAYER_ID, { x: 1020, wpn: 'bow', eq: 'a', times }));
+    update(hero(PLAYER_ID, { dead: true, wpn: 'bow', eq: 'a', times }));
     assert.deepEqual(heard, [
         { weapons: [{ ...sword, isEquipped: true }, { ...bow, isEquipped: false }], canAct: true },
         { weapons: [{ ...sword, isEquipped: false }, { ...bow, isEquipped: true }], canAct: true },

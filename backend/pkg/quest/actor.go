@@ -75,7 +75,9 @@ type Actor struct {
 	talksTo string
 	// goal is where the main quest leads a hero next, or "" in a training room
 	goal string
-	// begun is the attack that a hero began last, with the numbers that it had then
+	// intn draws a number in [0, n) from the random source of the room, for a hero (engine.Room.Intn)
+	intn func(n int) int
+	// begun is the attack that a hero began last, with the numbers that it had then, its damage among them
 	begun *Attack
 	// cooldowns are when active skills of a hero can start again, by their places in the file (see active.go)
 	cooldowns map[int]time.Time
@@ -155,8 +157,8 @@ func (a *Actor) weapon() *Weapon {
 // numbers are those of an actor that can change while it plays.
 type numbers struct {
 	maxHealth, maxStamina, maxMana int
-	// damage is that of its blows, and damagePercent what a hero does in percent of the damage of its weapon
-	damage, damagePercent int
+	// damagePercent is what a hero does in percent of the damage that its weapon draws. An enemy does that of its attack
+	damagePercent int
 	// staminaPerDamage is what a blow that it blocks costs for each point of its damage
 	staminaPerDamage float64
 	// manaPerSec is how much mana comes back in a second. Enemies have none
@@ -167,11 +169,10 @@ type numbers struct {
 // belongs here or, for its active skills, in use, and the rules read these numbers nowhere else.
 func (a *Actor) numbers() numbers {
 	n := numbers{
-		maxHealth: a.kind.MaxHealth, maxStamina: a.kind.Stamina.Max, damage: a.attack().Damage,
+		maxHealth: a.kind.MaxHealth, maxStamina: a.kind.Stamina.Max,
 		staminaPerDamage: a.kind.Guard.StaminaPerDamage,
 	}
 	if a.brain == nil {
-		n.damage = a.weapon().Primary.Damage
 		n.maxMana = levels.Mana.Max
 		levels.improve(&n, a.spent, a.ranks, a.weapon().AttackSet)
 	}
@@ -179,8 +180,8 @@ func (a *Actor) numbers() numbers {
 }
 
 // attack returns the attack of the actor: that of its kind for an enemy, for a boss the one that it chose last, and for a
-// hero the one that it is in, or else that of its weapon. The latter has the times of the next strike, but not its damage
-// (see begin).
+// hero the one that it is in, or else that of its weapon. The latter has the times of the next strike, but no damage, which
+// is drawn as it begins (see startPressed).
 func (a *Actor) attack() *Attack {
 	switch {
 	case a.kind.Boss != nil && a.brain.boss.chosen != nil:
@@ -196,11 +197,13 @@ func (a *Actor) attack() *Attack {
 	}
 }
 
-// weaponAttack returns the attack of the weapon that a hero has, with the damage that it does now.
-func (a *Actor) weaponAttack() Attack {
-	attack := a.weapon().Primary
-	attack.Damage = a.numbers().damage
-	return attack
+// drawDamage draws the damage of an attack of a hero from the range of its weapon. percent is that of a skill, or 100 for a
+// strike. It multiplies with what the attributes and the passive skills of the hero give, and the result is rounded once, as in
+// percentOf.
+func (a *Actor) drawDamage(percent int) int {
+	damage := a.weapon().Damage
+	drawn := damage.Min + a.intn(damage.Max-damage.Min+1)
+	return (drawn*a.numbers().damagePercent*percent + 5000) / 10000
 }
 
 // begin starts the wind-up of an attack, which for a boss is the one that it chose last. From here on nothing changes
@@ -273,8 +276,8 @@ func (a *Actor) act() string {
 	return ""
 }
 
-// publish writes what clients get of the actor, and reports whether that changed.
-func (a *Actor) publish() bool {
+// publish writes what clients get of the actor, and reports whether that changed. items are those of its room.
+func (a *Actor) publish(items []*Item) bool {
 	checkpoint := ""
 	if a.checkpoint != nil {
 		checkpoint = a.checkpoint.GetID()
@@ -299,6 +302,7 @@ func (a *Actor) publish() bool {
 		next[StateLevel], next[StateXP] = levels.level(a.xp), a.xp
 		next[StateAttributes], next[StateSkills] = a.attributesText(), a.skillsText()
 		next[StateBar] = a.slotsText()
+		next[StateTimes] = a.timesText(items)
 		next[StateTalk] = a.talkText()
 		if a.goal != "" {
 			next[StateGoal] = a.goal
@@ -543,7 +547,7 @@ func (a *Actor) startPressed() {
 	// An enemy pays nothing for an attack, also if it has stamina
 	if a.brain == nil {
 		var use skillUse
-		cost, isSpell := float64(a.weapon().Stamina), false
+		cost, isSpell, percent := float64(a.weapon().Stamina), false, 100
 		switch {
 		case pressed.isRoll:
 			cost = float64(a.kind.Roll.Stamina)
@@ -551,10 +555,8 @@ func (a *Actor) startPressed() {
 			if !a.canUse(pressed.skill) {
 				return
 			}
-			use = a.use(pressed.skill)
-			cost, attack, isSpell = use.cost, use.attack, levels.skills[pressed.skill].Active.isSpell()
-		default:
-			attack = a.weaponAttack()
+			use = a.use(pressed.skill, a.weapon())
+			cost, attack, percent, isSpell = use.cost, use.attack, use.damagePercent, levels.skills[pressed.skill].Active.isSpell()
 		}
 		attack.BoltHeightPx = pressed.height
 		if !a.payFor(cost, isSpell) {
@@ -562,6 +564,9 @@ func (a *Actor) startPressed() {
 		}
 		if pressed.isSkill {
 			a.coolDown(pressed.skill, use.cooldown)
+		}
+		if !pressed.isRoll && percent > 0 {
+			attack.Damage = a.drawDamage(percent)
 		}
 	}
 	a.pressed = nil

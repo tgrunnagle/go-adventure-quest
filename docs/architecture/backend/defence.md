@@ -25,7 +25,7 @@ These are the numbers of a hero:
 |---|---|---|
 | Full stamina | 100, and 1 more for each point of [Constitution](progression.md#attributes), and then 6% more for each rank of [Deep Breath](progression.md#skills) | `stamina` of the hero in `kinds.json` |
 | Comes back | 40 per second, from 800 ms after some was last spent | the same |
-| An attack | 15 with a sword, 20 with a longsword, 30 with a greatsword, 12 with a bow | `stamina` of the weapon in `items.json` |
+| An attack | 15 with a sword, 26 with a longsword, 38 with a greatsword, 12 with a bow | `stamina` of the weapon in `items.json` |
 | An [active skill](progression.md#active-skills), but a [spell](spells.md#spells), which costs mana | 25 to 35, and 0.25% less for each point on its attribute | `skillTrees` and `activePerPoint` in `progression.json` |
 | A roll | 25 | `roll` of the hero in `kinds.json` |
 | A blocked blow | 1.5 for each point of its damage, and 6% less for each rank of [Bulwark](progression.md#skills) | `guard` of the hero in `kinds.json` |
@@ -40,8 +40,8 @@ These are the numbers of a hero:
   nothing adds up over the ticks, and uneven ticks give the same.
 - Coming to life and a reset give all of it back (`live()`).
 
-So a hero without [Deep Breath](progression.md#skills) and with every [attribute](progression.md#attributes) at 10 that strikes on and on with a sword is out of stamina after 7 blows, with a longsword after 5, with a
-greatsword after 4 and with a bow after 9. A skeleton takes 6 blows of a sword. A hero without stamina can still roll about every
+So a hero without [Deep Breath](progression.md#skills) and with every [attribute](progression.md#attributes) at 10 that strikes on and on with a sword is out of stamina after 7 blows, with a longsword after 4 and
+with a bow after 9. An attack with a greatsword takes longer than the pause, so some is back before the next one, and it never has to stop. A skeleton takes 6 or 7 blows of a sword. A hero without stamina can still roll about every
 820 ms and cast [spells](spells.md#spells), but does nothing else then.
 
 ## The roll
@@ -115,12 +115,14 @@ same break and events. Its numbers are its `guard` and `stamina` in `kinds.json`
   enemy too, and a press of the attack in it waits as [any other](#one-thing-at-a-time). Of the other kinds only a [boss](boss.md#numbers) has a pause.
 - It never parries: `parseKinds()` refuses the numbers of a parry in its entry.
 
-For blows of a hero with every [attribute](progression.md#attributes) at 10 and no skills:
+For blows of a hero with every [attribute](progression.md#attributes) at 10 and no skills, each of which [draws](items.md#weapons-and-attack-sets) the middle of its range:
 
 | Blow from the front | Costs | A full guard holds | The next one finds | and takes |
 |---|---|---|---|---|
 | Sword, 25 | 37.5 | 2 | 25 | 9 health |
 | Bow, 15 | 22.5 | 4 | 10 | 9 health |
+
+A sword draws 22–28, so a full guard holds 2 blows, and a third one only if all three draw 22. A bow draws 12–18, so it holds 3 to 5.
 
 Three blows of a sword take 940 ms, so they fit in one pause, and cost the hero 45 stamina. A blow in its back, or in the
 1300 ms of its attack, does full damage. A [parry](#the-parry) of its blow staggers it.

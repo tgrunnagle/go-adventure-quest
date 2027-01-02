@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -46,6 +47,7 @@ type recorded struct {
 
 func pressed(key string) types.Action  { return types.Action{Type: "key", Key: key, IsDown: true} }
 func released(key string) types.Action { return types.Action{Type: "key", Key: key} }
+func equipOf(id string) types.Action   { return types.Action{Type: "equip", Target: id} }
 func skillOf(id string) types.Action   { return types.Action{Type: "skill", Target: id} }
 func rollTo(direction float64) types.Action {
 	return types.Action{Type: "dodge", Direction: direction}
@@ -74,7 +76,7 @@ func recordedState(hero *Actor, start time.Time) map[string]any {
 	for _, key := range []string{
 		constants.StateX, constants.StateY, constants.StateDx, constants.StateDy, constants.StateRadius, constants.StateDead,
 		StateSwing, StateAct, StateStamina, StateWeapon, StateAck, StateWait,
-		StateSkills, StateUsedSkill, StateMana, StateAttributes,
+		StateSkills, StateUsedSkill, StateMana, StateAttributes, StateTimes,
 	} {
 		state[key], _ = hero.GetStateValue(key)
 	}
@@ -141,6 +143,17 @@ func casting(weapon *Weapon, mana, stamina float64) func(room *testRoom, hero *A
 	}
 }
 
+// armed gives a hero all weapons that are items, each with the ID of its kind as its own, the last level, Bash, and a point
+// on Strength. It has the sword in hand.
+func armed(room *testRoom, hero *Actor) {
+	for _, weapon := range itemWeapons {
+		room.lay(weapon.ID, weapon, hero.x, hero.y).giveTo(hero)
+	}
+	hero.xp = levels.most()
+	room.raise(hero, "str", 1)
+	room.learn(hero, "bash", 1)
+}
+
 // recordOf is record for a hero that prepare makes ready.
 func recordOf(t *testing.T, name string, prepare func(room *testRoom, hero *Actor), breakAt, d time.Duration, script ...recorded) recording {
 	t.Helper()
@@ -175,8 +188,13 @@ func recordOf(t *testing.T, name string, prepare func(room *testRoom, hero *Acto
 	room.run(tick)
 	note()
 	hasBroken := breakAt == 0
+	// The page numbers only the inputs that move a hero
+	var n types.InputNumber
 	for i := range script {
-		script[i].action.N = types.InputNumber(i + 1)
+		if slices.Contains([]string{"key", "dodge", "guard", "skill"}, script[i].action.Type) {
+			n++
+			script[i].action.N = n
+		}
 	}
 	for left := script; room.clock.Now().Sub(start) < d; note() {
 		next := room.clock.Now().Add(tick)
@@ -266,7 +284,28 @@ func TestMoves_Recorded(t *testing.T) {
 		// It has 12 mana at 367 ms, and the press counts until 403 ms
 		recordOf(t, "a spell that waits for its mana", casting(Sword, 10.9, 100), 0, 1600*ms,
 			recorded{100 * ms, pressed("A")}, recorded{303 * ms, skillOf("firebolt")}, recorded{1400 * ms, released("A")}),
+		recordOf(t, "a strike just after a change of weapon, and one after the change back", armed, 0, 3000*ms,
+			recorded{100 * ms, pressed("A")}, recorded{303 * ms, equipOf("longsword")}, recorded{325 * ms, strikeKey},
+			recorded{1703 * ms, equipOf("")}, recorded{1725 * ms, strikeKey}, recorded{2800 * ms, released("A")}),
+		// The server changes the weapon at the end of the strike, and then Bash begins with the greatsword
+		recordOf(t, "a change of weapon and Bash, both asked for in a strike", armed, 0, 2800*ms,
+			recorded{100 * ms, pressed("A")}, recorded{303 * ms, strikeKey}, recorded{403 * ms, equipOf("greatsword")},
+			recorded{663 * ms, skillOf("bash")}, recorded{2600 * ms, released("A")}),
+		recordOf(t, "a point moved in Bash, and then Bash taken back", armed, 0, 2200*ms,
+			recorded{100 * ms, pressed("A")}, recorded{303 * ms, equipOf("longsword")}, recorded{403 * ms, skillOf("bash")},
+			recorded{503 * ms, types.Action{Type: "raise", Target: "str"}}, recorded{603 * ms, types.Action{Type: "unlearn", Target: "bash"}},
+			recorded{2000 * ms, released("A")}),
+		recordOf(t, "a point moved and Bash taken back between two attacks", armed, 0, 2800*ms,
+			recorded{100 * ms, pressed("A")}, recorded{303 * ms, skillOf("bash")}, recorded{1203 * ms, types.Action{Type: "lower", Target: "str"}},
+			recorded{1303 * ms, types.Action{Type: "unlearn", Target: "bash"}}, recorded{1403 * ms, equipOf("greatsword")},
+			recorded{1603 * ms, strikeKey}, recorded{2700 * ms, released("A")}),
 	}}
+	i := slices.IndexFunc(file.Recordings, func(rec recording) bool { return rec.Name == "a change of weapon and Bash, both asked for in a strike" })
+	if !slices.ContainsFunc(file.Recordings[i].States, func(state map[string]any) bool {
+		return state[StateUsedSkill] == "bash" && state[StateWeapon] == "greatsword" && state[StateSwing] == SwingWindup
+	}) {
+		t.Error("the hero never begins Bash with the greatsword that it asked for in its strike")
+	}
 	var lines strings.Builder
 	encode := func(value any) string {
 		encoded, err := json.Marshal(value)

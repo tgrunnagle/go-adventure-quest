@@ -2,7 +2,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import HeroWindow from './HeroWindow';
 
 const skill = (changes) => ({
-  id: 'bash', name: 'Bash', rank: 1, lastRank: 5, now: '38 damage', next: '44', details: null, needsWeapon: null,
+  id: 'bash', name: 'Bash', rank: 1, lastRank: 5, now: '33\u201342 damage', next: '39\u201349', details: null, needsWeapon: null,
   canLearn: false, missing: [], canUnlearn: true, heldBy: null, slots: [false, false, true, false], ...changes,
 });
 

@@ -17,7 +17,14 @@ from bot.adapter import DrawsLearner, Seats
 from bot.config import PPOConfig, PPOCoreConfig
 from bot.game.quest import Quest
 from bot.game.quest.controls import QuestControls, control_events, walk_towards
-from bot.game.quest.kinds import ENEMY_KINDS, HERO, Attack, Kind, check_enemy_kinds
+from bot.game.quest.kinds import (
+    ENEMY_KINDS,
+    HERO,
+    Attack,
+    Kind,
+    _default_attack,
+    check_enemy_kinds,
+)
 from bot.game.quest.observation import (
     ALLY_FEATURES,
     ALLY_SLOTS,
@@ -127,6 +134,30 @@ class TestKinds:
                 assert ours.reach_px == attack.get("reachPx", 0)
                 assert ours.bolt_speed_px_per_sec == attack.get("boltSpeedPxPerSec", 0)
                 assert ours.charge_ms == attack.get("chargeMs", 0)
+
+    def test_hero_has_the_sword(self) -> None:
+        """AC1.7: with the mean of its damage."""
+        sword = HERO.attack
+        assert (sword.damage, sword.windup_ms, sword.recovery_ms, sword.reach_px) == (
+            25,
+            140,
+            260,
+            34,
+        )
+
+    def test_weapon_replaces_numbers_of_its_set(self) -> None:
+        items = json.loads(
+            (REPO_ROOT / "backend/pkg/quest/items.json").read_text("utf-8")
+        )
+        attack = _default_attack(items | {"defaultWeapon": "greatsword"})
+        assert attack == {
+            "mechanic": "sweep",
+            "damage": 70,
+            "windupMs": 350,
+            "recoveryMs": 650,
+            "reachPx": 60,
+            "halfArcRad": 1.3,
+        }
 
     def test_every_mechanic_has_a_place(self) -> None:
         assert {k.attack.mechanic for k in ENEMY_KINDS.values()} <= set(MECHANICS)
