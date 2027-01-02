@@ -63,7 +63,7 @@ test('AC1.3: no limb gets longer or shorter in any frame', () => {
 });
 
 test('AC2.2: in every frame that shows a weapon its grip is in the hand, within a pixel, and that of a greatsword in both', () => {
-    for (const [layer, thing] of Object.entries(THINGS)) for (const { taken, joints, what } of framesOf(clipsOf(thing))) {
+    for (const [layer, thing] of Object.entries(THINGS).filter(([, { hangsOn }]) => hangsOn === 'hand')) for (const { taken, joints, what } of framesOf(clipsOf(thing))) {
         const { at, axes: [way] } = thing.frame(taken, joints);
         const hand = joints.arms[layer === 'bow' ? 1 : 0].to;
         assert.ok(pxApart(at, hand) < 1, `${layer} in ${what}`);
@@ -85,10 +85,12 @@ const pixelsOf = (picture) => {
     for (let y = 0; y < picture.height; y++) for (let x = 0; x < picture.width; x++) if (picture.isSet(x, y)) shown.add(`${x},${y}`);
     return shown;
 };
+// The layers of the weapons that sweep
+const BLADES = [...WEAPONS.values()].filter(({ sweep }) => sweep).map(({ layer }) => layer);
 const shared = (a, b) => [...a].filter(pixel => b.has(pixel)).length;
 
 test('AC2.4: in all 16 directions a weapon that is held away from the viewer is behind the body, and one towards the viewer in front of it', () => {
-    for (const layer of ['sword', 'longsword', 'greatsword']) {
+    for (const layer of BLADES) {
         const clip = WEAPONS.get(layer).clips.strike;
         const seen = { behind: 0, front: 0 };
         for (let direction = 0; direction < 16; direction++) for (let i = 0; i < CROSSING_FRAMES; i++) {
@@ -133,7 +135,7 @@ const endOfReach = (layer, dir) => {
 };
 
 test('AC2.6: the tip of each blade is at the end of its reach while it crosses, from the one edge of its arc to the other, in 16 directions and in the picture', () => {
-    for (const layer of ['sword', 'longsword', 'greatsword']) for (const clip of [WEAPONS.get(layer).clips.strike, 'bash']) {
+    for (const layer of BLADES) for (const clip of [WEAPONS.get(layer).clips.strike, 'bash']) {
         const { halfArcRad } = WEAPONS.get(layer).sweep;
         for (let i = 0; i < CROSSING_FRAMES; i++) for (let direction = 0; direction < 16; direction++) {
             const frame = CLIPS[clip].parts.windup.length + i;
@@ -156,7 +158,7 @@ test('AC2.6: the tip of each blade is at the end of its reach while it crosses, 
 });
 
 test('AC2.6: in Whirl the tip of each blade goes all the way round, as far out as in a strike', () => {
-    for (const layer of ['sword', 'longsword', 'greatsword']) {
+    for (const layer of BLADES) {
         const angles = [];
         for (let i = 0; i < WHIRL_CROSSING_FRAMES; i++) {
             const taken = POSES.whirl[CLIPS.whirl.parts.windup.length + i];
