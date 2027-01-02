@@ -43,7 +43,7 @@ longsword and the greatsword do. What it leaves out is that of the set. `parseIt
 mechanic does not use, or with a damage. So `Weapon.Primary` is the attack of the weapon, and `Weapon.SetPrimary` that of the set. An [active skill](progression.md#active-skills) that
 works with one attack set adds the difference of the two to its own numbers, so Bash with a greatsword is slow and reaches far too.
 
-**The times of its attacks** are in the state of a hero as `times`, which the page needs to [predict](../frontend/prediction.md#the-numbers) them: for each kind of weapon that it holds, in the order of
+**The times of its attacks** are in the state of a hero as `times`, which the page needs to [predict](../frontend/prediction.md#the-numbers) them: for the sword and for each other kind of weapon that it holds, in the order of
 the file, `<weapon>:<wind-up>:<recovery>` in ms, and after each of these `<weapon>+<skill>:<wind-up>:<recovery>:<cooldown>` for each active skill that it has learned and that works
 with the weapon, such as `sword:140:260,sword+bash:300:400:4000` (`Actor.timesText()`). They change with the items, the skills and the points of the hero, in the tick of the change.
 

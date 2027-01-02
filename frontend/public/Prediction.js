@@ -70,7 +70,7 @@ class PredictedHero {
         while (this.doing && this.nowMs >= this.untilMs) {
             if (this.doing === WINDUP) {
                 this.doing = RECOVERY;
-                // In an attack that this page does not know, until the server says that it is over
+                // In an attack whose times the server has not said, until it says that it is over
                 this.untilMs += this.attack?.recoveryMs ?? Infinity;
             } else if (this.doing === ROLL) {
                 this.doing = RECOVER;

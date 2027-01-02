@@ -93,7 +93,7 @@ func TestWeapon_Numbers(t *testing.T) {
 	}
 }
 
-// AC1.2: every whole number of the range comes, no other one, and all as often. no e2e because it takes 1000 attacks.
+// AC1.2: every whole number of the range comes and no other one, and their mean is that of the range. no e2e because it takes 1000 attacks.
 func TestWeapon_DamageRange(t *testing.T) {
 	t.Parallel()
 	for _, id := range realWeaponsInOrder {

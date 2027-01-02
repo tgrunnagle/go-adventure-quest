@@ -290,7 +290,7 @@ func TestMoves_Recorded(t *testing.T) {
 		// The server changes the weapon at the end of the strike, and then Bash begins with the greatsword
 		recordOf(t, "a change of weapon and Bash, both asked for in a strike", armed, 0, 2800*ms,
 			recorded{100 * ms, pressed("A")}, recorded{303 * ms, strikeKey}, recorded{403 * ms, equipOf("greatsword")},
-			recorded{603 * ms, skillOf("bash")}, recorded{2600 * ms, released("A")}),
+			recorded{663 * ms, skillOf("bash")}, recorded{2600 * ms, released("A")}),
 		recordOf(t, "a point moved in Bash, and then Bash taken back", armed, 0, 2200*ms,
 			recorded{100 * ms, pressed("A")}, recorded{303 * ms, equipOf("longsword")}, recorded{403 * ms, skillOf("bash")},
 			recorded{503 * ms, types.Action{Type: "raise", Target: "str"}}, recorded{603 * ms, types.Action{Type: "unlearn", Target: "bash"}},
@@ -300,6 +300,12 @@ func TestMoves_Recorded(t *testing.T) {
 			recorded{1303 * ms, types.Action{Type: "unlearn", Target: "bash"}}, recorded{1403 * ms, equipOf("greatsword")},
 			recorded{1603 * ms, strikeKey}, recorded{2700 * ms, released("A")}),
 	}}
+	i := slices.IndexFunc(file.Recordings, func(rec recording) bool { return rec.Name == "a change of weapon and Bash, both asked for in a strike" })
+	if !slices.ContainsFunc(file.Recordings[i].States, func(state map[string]any) bool {
+		return state[StateUsedSkill] == "bash" && state[StateWeapon] == "greatsword" && state[StateSwing] == SwingWindup
+	}) {
+		t.Error("the hero never begins Bash with the greatsword that it asked for in its strike")
+	}
 	var lines strings.Builder
 	encode := func(value any) string {
 		encoded, err := json.Marshal(value)

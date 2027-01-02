@@ -115,12 +115,14 @@ same break and events. Its numbers are its `guard` and `stamina` in `kinds.json`
   enemy too, and a press of the attack in it waits as [any other](#one-thing-at-a-time). Of the other kinds only a [boss](boss.md#numbers) has a pause.
 - It never parries: `parseKinds()` refuses the numbers of a parry in its entry.
 
-For blows of a hero with every [attribute](progression.md#attributes) at 10 and no skills:
+For blows of a hero with every [attribute](progression.md#attributes) at 10 and no skills, each of which [draws](items.md#weapons-and-attack-sets) the middle of its range:
 
 | Blow from the front | Costs | A full guard holds | The next one finds | and takes |
 |---|---|---|---|---|
 | Sword, 25 | 37.5 | 2 | 25 | 9 health |
 | Bow, 15 | 22.5 | 4 | 10 | 9 health |
+
+A sword draws 22–28, so a full guard holds 2 blows, and a third one only if all three draw 22. A bow draws 12–18, so it holds 3 to 5.
 
 Three blows of a sword take 940 ms, so they fit in one pause, and cost the hero 45 stamina. A blow in its back, or in the
 1300 ms of its attack, does full damage. A [parry](#the-parry) of its blow staggers it.

@@ -228,6 +228,17 @@ test('the next attack has the times of the weapon that the player asked for last
     assert.equal(bow.at(1150).sw, '');
 });
 
+test('of two weapons that the player asks for, the last one counts on when a state shows the first', () => {
+    const times = `${ARMED.times},greatsword:350:650`;
+    const prediction = newPrediction();
+    prediction.setState(stateOf({ ...ARMED, times }), 1000, 1000);
+    prediction.wantWeapon('longsword', 1050);
+    prediction.wantWeapon('greatsword', 1090);
+    prediction.setState(stateOf({ ...ARMED, times, wpn: 'longsword' }), 1100, 1100);
+    prediction.note(pressOf('strike', 1200));
+    assertParts(prediction, { windupMs: 350, recoveryMs: 649 }, 1200, 'a strike after both');
+});
+
 test('after a request that the server refuses or that another one replaces, the weapon in hand counts again', () => {
     for (const [askedMs, replacedMs, pressMs, times] of [
         [1000, null, 1999, LONGSWORD], [1000, null, 2000, SWORD], [1000, 1100, 1200, SWORD], [1000, 1300, 1200, LONGSWORD],

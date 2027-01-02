@@ -292,7 +292,7 @@ As the [menu](#overlay-and-menu), it is not modal, and a click in it is no attac
 
 [HeroWindow](../../../frontend/src/components/HeroWindow.js) shows `heroSheet` of `GameModule`: the level, and two parts, each with its free points and its own
 **Take back all points**. "Attributes" has each [attribute](../backend/progression.md#attributes) with its value and what it gives now. "Skills" has the
-[skill trees](../backend/progression.md#skills), and each skill with its rank as "2 / 5" and what it gives now and at the next rank, the damage of an active one as a range too. It opens and closes with K, "Hero (K)" or its **Close**, and
+[skill trees](../backend/progression.md#skills), and each skill with its rank as "2 / 5" and what it gives now and at the next rank, the damage of one that works with the weapon in hand as a range. It opens and closes with K, "Hero (K)" or its **Close**, and
 otherwise works as the inventory window does, in whose place it opens.
 
 - **+1** and **+5** spend points on an attribute, +5 as many as there are up to five. They are disabled without a free point.
