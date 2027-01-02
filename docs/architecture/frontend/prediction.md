@@ -60,7 +60,7 @@ An attack keeps the times that it began with, also when `times` changes in it or
 
 **A change of weapon** is not in the state before the server has answered. So `wantWeapon()` notes each weapon that the player asks for, with Q or in the inventory, and an
 attack that begins after that has its times (`weaponAt()`), until a state shows the weapon. The server does not say when it refuses, so after `WEAPON_WANTED_MS`
-(1 s) the weapon in hand counts again. To drop the weapon in hand asks for the sword. To pick up or to drop something else ends the wait too, as on the server a newer action replaces the one that waits.
+(1.2 s) the weapon in hand counts again. To drop the weapon in hand asks for the sword. To pick up or to drop something else ends the wait too, as on the server a newer action replaces the one that waits.
 
 ## The replay
 

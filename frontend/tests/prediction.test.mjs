@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 import { wrapAngle } from '../public/Aim.js';
+import { Constants } from '../public/Constants.js';
 import { Solids } from '../public/Movement.js';
 import { Prediction } from '../public/Prediction.js';
 import { DEFAULT_WEAPON } from '../public/Weapons.js';
@@ -240,8 +241,9 @@ test('of two weapons that the player asks for, the last one counts on when a sta
 });
 
 test('after a request that the server refuses or that another one replaces, the weapon in hand counts again', () => {
+    const endMs = 1000 + Constants.WEAPON_WANTED_MS;
     for (const [askedMs, replacedMs, pressMs, times] of [
-        [1000, null, 1999, LONGSWORD], [1000, null, 2000, SWORD], [1000, 1100, 1200, SWORD], [1000, 1300, 1200, LONGSWORD],
+        [1000, null, endMs - 1, LONGSWORD], [1000, null, endMs, SWORD], [1000, 1100, 1200, SWORD], [1000, 1300, 1200, LONGSWORD],
     ]) {
         const prediction = newPrediction();
         prediction.setState(stateOf(ARMED), 1000, 1000);

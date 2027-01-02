@@ -1178,6 +1178,15 @@ test('the client knows every weapon of the server, with its numbers', () => {
     )));
 });
 
+test('a weapon that is asked for early in an attack of any other still counts at its end', () => {
+    const file = new URL('../../backend/pkg/quest/items.json', import.meta.url);
+    const { attackSets, weapons } = JSON.parse(readFileSync(file, 'utf8'));
+    for (const { weapon, attackSet, primary } of weapons) {
+        const { windupMs, recoveryMs } = { ...attackSets[attackSet].primary, ...primary };
+        assert.ok(windupMs + recoveryMs <= Constants.WEAPON_WANTED_MS, `${weapon}: ${windupMs + recoveryMs} ms`);
+    }
+});
+
 // What an item on the ground draws from the quest sheet
 const groundFrame = (kind) => {
     sprites.images = { quest: { sheet: 'quest' } };

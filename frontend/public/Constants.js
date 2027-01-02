@@ -241,8 +241,9 @@ export class Constants {
     static LEVER_OPEN_COLOR = '#8fc470';
     // How long after a press for the next weapon another press goes on from it, rather than from the weapon
     // that the server says, and how long the prediction attacks with a weapon that the player asked for. The server
-    // waits for the end of what the hero does, which takes longer only with a Bash or a Whirl of a greatsword
-    static WEAPON_WANTED_MS = 1000;
+    // waits for the end of what the hero does, which takes longer only with a Bash of a greatsword
+    // and with a Bash or a Whirl of a mace. The attack of a mace takes as long
+    static WEAPON_WANTED_MS = 1200;
 
     // The zone map (see ZoneMap.js), in pixels of the page. The game shows through its colours
     static ZONE_MAP_PART = 0.75; // of the width and the height of the game's canvas, at most

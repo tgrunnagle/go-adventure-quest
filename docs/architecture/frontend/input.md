@@ -102,7 +102,7 @@ spectator, in a text field, or with a modifier. `weaponsOf()` in
 [Inventory.js](../../../frontend/public/Inventory.js) has the order of the weapons: the sword, then the held
 items by their weapon and their ID, and after the last one the sword again. The server equips only after an
 attack, a roll or a stagger, so `nextWeapon()` goes on from the weapon asked for last (`wantedWeapon`, `currentWeapon()`) for `WEAPON_WANTED_MS`
-(1 s) after that: two presses in an attack go two further. Any other action with items ends that.
+(1.2 s) after that: two presses in an attack go two further. Any other action with items ends that.
 
 **Attributes and skills.** The buttons of the [hero window](react-app.md#hero-window) send the
 [actions with attributes](../backend/progression.md#actions-with-attributes), also for a dead hero: `raiseAttribute(id, points)` one `raise` for each point,
