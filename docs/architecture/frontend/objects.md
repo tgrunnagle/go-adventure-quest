@@ -141,9 +141,9 @@ sim time that the page shows. It is dimmed when it is empty, in the cooldown, wi
 **The mana bar**, blue, is below that, `mp` of `mmp`. It flashes in the same way when the player presses a spell that costs more than `mp` (`Game.warnWithoutCost()`, `flashMana()`).
 
 **Weapons of heroes.** `WEAPONS` in [Weapons.js](../../../frontend/public/Weapons.js) has what the client
-knows of each weapon by its ID: the name, damage and attack set that the page shows, its sprite on the
-ground, the reach and arc of its sweep, its frame and angle in the hands in each part of an attack, and the sound of its attack. A unit test
-compares the first three and the sweep with the server's `items.json`. An unknown weapon looks like a sword and is called
+knows of each weapon by its ID: the name, range of damage and attack set that the page shows, its sprite on the
+ground, the reach and arc of its sweep or the range of its bolts, its frame and angle in the hands in each part of an attack, and the sound of its attack. A unit test
+compares the first three, the sweep and the range with the server's `items.json`. An unknown weapon looks like a sword and is called
 by its ID. A hero's bow is fully drawn after `HERO_BOW_DRAW_SEC` (0.12 s), since its wind-up is shorter than
 the archer's.
 

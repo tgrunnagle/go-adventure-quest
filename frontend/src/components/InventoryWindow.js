@@ -9,11 +9,11 @@ const InventoryWindow = ({ inventory, onEquip, onDrop, onClose }) => (
   <dialog open className="game-window" aria-labelledby="inventory-title">
     <h2 id="inventory-title">Inventory</h2>
     <ul>
-      {inventory.weapons.map(({ id, name, damage, attackSet, isEquipped }) => (
+      {inventory.weapons.map(({ id, name, details, isEquipped }) => (
         <li key={id} className={isEquipped ? 'equipped' : undefined}>
           <span>
             <strong>{name}</strong>
-            {damage !== null && <small>{damage} damage, {attackSet}</small>}
+            {details && <small>{details}</small>}
           </span>
           {isEquipped ? (
             <em>Equipped</em>

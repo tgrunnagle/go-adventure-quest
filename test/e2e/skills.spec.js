@@ -178,7 +178,7 @@ test('AC2.3: the window shows what Bash does with 13 Strength, and that it needs
   await expect(bash).toContainText('Needs a melee weapon');
   await expect(bash).not.toContainText('damage');
   await alice.keyboard.press('q');
-  await expect(bash).toContainText('39 damage, next 45');
+  await expect(bash).toContainText('34\u201343 damage, next 40\u201350');
   await expect(bash).toContainText('25 stamina, 3.94 s cooldown');
   await expect(bash).not.toContainText('Needs');
 });

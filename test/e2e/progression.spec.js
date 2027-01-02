@@ -180,8 +180,8 @@ test('AC3.2, AC3.3 of the attributes and the skills: points can be spent from le
   await expect(skill(alice, 'Sharp Edge')).toContainText('Sharp Edge 1 / 5+8% melee damage, next +16%');
   for (const name of SKILLS) await expect(skillButton(alice, `${name} +1`)).toBeDisabled();
   await alice.keyboard.press('i');
-  await expect(inventoryWindow(alice).getByRole('listitem').filter({ hasText: 'Sword' })).toContainText('27 damage, melee');
-  await expect(inventoryWindow(alice).getByRole('listitem').filter({ hasText: 'Bow' })).toContainText('15 damage, ranged');
+  await expect(inventoryWindow(alice).getByRole('listitem').filter({ hasText: 'Sword' })).toContainText('24\u201330 damage, melee');
+  await expect(inventoryWindow(alice).getByRole('listitem').filter({ hasText: 'Bow' })).toContainText('12\u201318 damage, ranged');
   await alice.keyboard.press('k');
   await skillButton(alice, 'Sharp Edge \u22121').click();
   await expect(skill(alice, 'Sharp Edge')).toContainText('Sharp Edge 0 / 5');
@@ -197,8 +197,8 @@ test('AC3.2, AC3.3 of the attributes and the skills: points can be spent from le
   await expect(alice.getByRole('button', { name: 'Hero (K)', exact: true })).toBeVisible();
 
   await alice.keyboard.press('i');
-  await expect(inventoryWindow(alice).getByRole('listitem').filter({ hasText: 'Sword' })).toContainText('26 damage, melee');
-  await expect(inventoryWindow(alice).getByRole('listitem').filter({ hasText: 'Bow' })).toContainText('15 damage, ranged');
+  await expect(inventoryWindow(alice).getByRole('listitem').filter({ hasText: 'Sword' })).toContainText('23\u201329 damage, melee');
+  await expect(inventoryWindow(alice).getByRole('listitem').filter({ hasText: 'Bow' })).toContainText('12\u201318 damage, ranged');
 });
 
 test('AC4.1 of the attributes and the skills: a player with 13 Constitution and Vigor leaves, plays the world again from the lobby, and has them still', async ({ newPlayerPage }) => {

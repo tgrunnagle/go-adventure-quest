@@ -37,19 +37,19 @@ export const sweepPose = (frame) => (swing, sec, sweep) => ({
 export const MELEE_SWEEP = { reachPx: 34, halfArcRad: 1.05 };
 
 // What the client knows of each weapon of a hero, by its ID on the server, in the order in which a hero
-// goes through them. name, damage and attackSet are those of backend/pkg/quest/items.json, which a test
-// compares, and so is sweep, for one that sweeps: how far that reaches from the edge of the hero, and how far to each side.
+// goes through them. name, damage, the least and the most that an attack draws, and attackSet are those of
+// backend/pkg/quest/items.json, which a test compares, and so are rangePx, how far the bolts of one that shoots fly, and sweep, for one that sweeps: how far that reaches from the edge of the hero, and how far to each side.
 // The weapon is drawn as long as that. sprite is its frame on the ground, pose the frame and the angle in a hero's hands, from the
 // direction of the hero, in a part of its attack that began sec ago, and sound that of its strike
 export const WEAPONS = new Map([
-    ['sword', { name: 'Sword', damage: 25, attackSet: 'melee', sprite: 'sword', sweep: MELEE_SWEEP, pose: sweepPose('sword'), sound: 'swing' }],
-    ['longsword', { name: 'Longsword', damage: 35, attackSet: 'melee', sprite: 'longsword', sweep: { ...MELEE_SWEEP, reachPx: 46 }, pose: sweepPose('longsword'), sound: 'swing' }],
+    ['sword', { name: 'Sword', damage: { min: 22, max: 28 }, attackSet: 'melee', sprite: 'sword', sweep: MELEE_SWEEP, pose: sweepPose('sword'), sound: 'swing' }],
+    ['longsword', { name: 'Longsword', damage: { min: 34, max: 56 }, attackSet: 'melee', sprite: 'longsword', sweep: { ...MELEE_SWEEP, reachPx: 46 }, pose: sweepPose('longsword'), sound: 'swing' }],
     ['bow', {
-        name: 'Bow', damage: 15, attackSet: 'ranged', sprite: 'heroBow0',
+        name: 'Bow', damage: { min: 12, max: 18 }, rangePx: 360, attackSet: 'ranged', sprite: 'heroBow0',
         pose: bowPose(['heroBow0', 'heroBow1', 'heroBow2'], Constants.HERO_BOW_DRAW_SEC), sound: 'shot',
     }],
     ['greatsword', {
-        name: 'Greatsword', damage: 50, attackSet: 'melee', sprite: 'greatsword',
+        name: 'Greatsword', damage: { min: 50, max: 90 }, attackSet: 'melee', sprite: 'greatsword',
         sweep: { reachPx: 60, halfArcRad: 1.3 }, pose: sweepPose('greatsword'), sound: 'swing',
     }],
 ]);

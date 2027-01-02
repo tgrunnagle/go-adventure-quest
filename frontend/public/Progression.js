@@ -210,18 +210,28 @@ function damagePercentOf(hero, attackSet) {
     return given.reduce((sum, { points, damagePercent }) => sum + points * damagePercent, 100);
 }
 
-// The damage that a hero does with a weapon of an attack set, rounded as on the server: halves up
+// A range with something done to both of its ends
+const mapRange = ({ min, max }, change) => ({ min: change(min), max: change(max) });
+
+// A range for people, such as 22\u201328, or one number if both ends are equal
+export const rangeText = ({ min, max }) => (min === max ? String(min) : `${min}\u2013${max}`);
+
+// The range of the damage that a hero does with a weapon of an attack set whose range is damage, each end rounded as on the
+// server: halves up
 export function damageOf(hero, damage, attackSet) {
-    return Math.floor((damage * damagePercentOf(hero, attackSet) + 50) / 100);
+    const percent = damagePercentOf(hero, attackSet);
+    return mapRange(damage, drawn => Math.floor((drawn * percent + 50) / 100));
 }
 
-// What an active skill does at a rank with a weapon of its attack set: the damage of its blow or of each of its bolts
+// What an active skill does at a rank with a weapon of its attack set: the range of the damage of its blow or of each of its
+// bolts, as one draw counts for all of them
 function activeDamage(hero, { active }, weaponDamage, rank) {
-    if (rank === 0) return 0;
+    if (rank === 0) return { min: 0, max: 0 };
     const { attackSet, damagePercent, damagePercentPerRank, synergy } = active;
     const given = synergy ? (parsePoints(hero.skills).get(synergy.skill) ?? 0) * synergy.damagePercentPerRank : 0;
     const percent = damagePercent + (rank - 1) * damagePercentPerRank + given;
-    return Math.floor((weaponDamage * damagePercentOf(hero, attackSet) * percent + 5000) / 10000);
+    const ofHero = damagePercentOf(hero, attackSet);
+    return mapRange(weaponDamage, drawn => Math.floor((drawn * ofHero * percent + 5000) / 10000));
 }
 
 // What an active skill costs and how long it cools down with points on the attribute of its tree, for people
@@ -282,7 +292,7 @@ function activeRow(hero, known, rank) {
     if (!attackSet) return tauntRow(hero, known, rank);
     const weapon = weaponOf(hero.wpn);
     const points = parsePoints(hero.attrs).get(attribute) ?? 0;
-    const damage = (atRank) => `${bolts ? `${bolts} \u00d7 ` : ''}${activeDamage(hero, known, weapon.damage, atRank)}`;
+    const damage = (atRank) => `${bolts ? `${bolts} \u00d7 ` : ''}${rangeText(activeDamage(hero, known, weapon.damage, atRank))}`;
     const isRight = weapon.attackSet === attackSet;
     const from = synergy && SKILLS.find(({ skill }) => skill === synergy.skill).name;
     return {

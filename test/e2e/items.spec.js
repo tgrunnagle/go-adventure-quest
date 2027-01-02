@@ -1,7 +1,7 @@
 import {
   closeRoomSettings, createGame, expect, expectShown, heldObjects, heroOf, joinGame, openRoomSettings, test,
 } from './game.js';
-import { BOW, enemyOf, LONGSWORD, noteSent, strike, walkToPlace, weaponOf } from './quest.js';
+import { AT_WALL, BOW, enemyOf, goOutside, LONGSWORD, noteSent, SKELETON, strike, strikeInReach, walkToPlace, weaponOf } from './quest.js';
 
 // In the Vale: the gate of the camp at the start, to its south, and an archer that stands alone in reach of it
 const GATE = { x: 240, y: 342 };
@@ -85,7 +85,7 @@ test('AC3.1: the window of the inventory follows pickups, equips and drops, and 
   await enterVale(alice, 'Alice');
   await expect(inventoryWindow(alice)).toHaveCount(0);
   await alice.getByRole('button', { name: 'Inventory (I)' }).click();
-  await expect(entry(alice, 'Sword')).toHaveText(/25 damage, melee\s*Equipped$/);
+  await expect(entry(alice, 'Sword')).toHaveText(/22\u201328 damage, melee, 0\.4 s, reach 34\s*Equipped$/);
   await expect(entry(alice, 'Sword').getByRole('button')).toHaveCount(0);
   clicks.length = 0;
 
@@ -93,7 +93,7 @@ test('AC3.1: the window of the inventory follows pickups, equips and drops, and 
   await walkToPlace(alice, 'Alice', BOW);
   await alice.keyboard.press('e');
   await expect.poll(() => weaponsListed(alice)).toEqual(['Sword', 'Bow']);
-  await expect(entry(alice, 'Bow')).toContainText('15 damage, ranged');
+  await expect(entry(alice, 'Bow')).toContainText('12\u201318 damage, ranged, 0.6 s, range 360');
   await walkToPlace(alice, 'Alice', LONGSWORD);
   await alice.keyboard.press('e');
   await expect.poll(() => weaponsListed(alice)).toEqual(['Sword', 'Longsword', 'Bow']);
@@ -123,6 +123,60 @@ test('AC3.1: the window of the inventory follows pickups, equips and drops, and 
   await alice.keyboard.press('i');
   await inventoryWindow(alice).getByRole('button', { name: 'Close' }).click();
   await expect(inventoryWindow(alice)).toHaveCount(0);
+});
+
+// Notes in the page from now on the damage of each hit that an enemy takes from a hero
+const noteHits = (page, enemyId, heroId) => page.evaluate(([enemyId, heroId]) => {
+  const { gameStateManager } = window.gameInstance;
+  window.notedHits = [];
+  const handle = gameStateManager.handleActorHit.bind(gameStateManager);
+  gameStateManager.handleActorHit = (data) => {
+    if (data.objectID === enemyId && data.attackerID === heroId) window.notedHits.push(data.damage);
+    handle(data);
+  };
+}, [enemyId, heroId]);
+const hitsOf = (page) => page.evaluate(() => window.notedHits);
+
+// Longer than 15 s, as the player walks for the longsword and then to the skeleton
+test('AC3.1 of the weapons: a player reads what a longsword does, and strikes a skeleton with it for 34 to 56 health, as both players see', async ({ newPlayerPage }) => {
+  test.setTimeout(60_000);
+  const alice = await newPlayerPage();
+  const room = await enterVale(alice, 'Alice');
+  const bob = await joinGame(newPlayerPage, 'Bob', room);
+  await expect.poll(() => heroOf(bob, 'Alice')).toBeDefined();
+
+  await walkToPlace(alice, 'Alice', LONGSWORD);
+  await alice.keyboard.press('e');
+  await alice.keyboard.press('i');
+  await expect(entry(alice, 'Longsword')).toContainText('34\u201356 damage, melee, 0.7 s, reach 46');
+  await expect(entry(alice, 'Sword').first()).toContainText('22\u201328 damage, melee, 0.4 s, reach 34');
+  await entry(alice, 'Longsword').getByRole('button', { name: 'Equip' }).click();
+  for (const page of [alice, bob]) await expect.poll(() => weaponOf(page, 'Alice')).toBe('longsword');
+  await alice.keyboard.press('i');
+
+  // Both pages hold the skeleton from the camp
+  for (const page of [alice, bob]) await expect.poll(() => enemyOf(page, SKELETON)).toBeDefined();
+  const { id } = await heroOf(alice, 'Alice');
+  for (const page of [alice, bob]) await noteHits(page, SKELETON, id);
+  const before = await enemyOf(alice, SKELETON);
+  expect(before.h).toBe(before.mh);
+  await walkToPlace(alice, 'Alice', { x: 330, y: 200 }); // Before the gate
+  await goOutside(alice, 'Alice', AT_WALL);
+  await expect.poll(async () => {
+    await strikeInReach(alice, 'Alice', SKELETON);
+    return (await hitsOf(alice)).length;
+  }, { intervals: [50], timeout: 25_000 }).toBeGreaterThan(0);
+  const [lost] = await hitsOf(alice);
+  expect(lost).toBeGreaterThanOrEqual(34);
+  expect(lost).toBeLessThanOrEqual(56);
+  await expect.poll(async () => (await hitsOf(bob))[0]).toBe(lost);
+  // What the skeleton has left is the same in both pages, and that is less by what the blows did
+  for (const page of [alice, bob]) {
+    await expect.poll(async () => {
+      const hits = await hitsOf(page);
+      return (await enemyOf(page, SKELETON)).h === Math.max(0, before.mh - hits.reduce((sum, damage) => sum + damage, 0));
+    }).toBe(true);
+  }
 });
 
 test('AC3.2: Q goes through the weapons, two further when pressed twice in an attack, and does nothing in a text field', async ({ newPlayerPage }) => {
