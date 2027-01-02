@@ -270,10 +270,13 @@ let go of the button or pressed it.
 | `st` | Heroes and shieldbearers: its stamina, a whole number, rounded up: 0 means that neither an attack nor a roll of a hero can start |
 | `mst` | Heroes and shieldbearers: its full stamina |
 | `act` | What an actor does besides attacks: `roll` or `recover` (the parts of a roll), `guard` while its guard is up, `stagger`, or empty. An enemy has only `stagger` or empty, and a shieldbearer also `guard` |
+| `endMs` | The sim time in ms at which the part of an attack or a roll, or the stagger, that an actor is in ends. 0 without one, and in the `strike` of a charge, which ends at a wall |
+| `partMs` | How long that part takes in all, in ms. 0 whenever `endMs` is, and also in a stagger, which can be cut or made longer |
 
-[bot2](../bot/quest-training.md#observation) leaves them out of what an enemy observes.
-
-What a hero is in ends at `endMs`, and `wait` is the press that waits for that ([the numbers](../frontend/prediction.md#the-numbers)).
+Every actor has the last two (`Actor.endMs()`, `Actor.partMs()` in [moves.go](../../../backend/pkg/quest/moves.go)). They change only with the part, or when a stagger gets another end. So
+whoever comes into view of an attack knows how much of it is over. An attack keeps both when its hero gains a level, moves a point or gets an item meanwhile.
+For a hero, `wait` is the press that waits for `endMs` ([the numbers](../frontend/prediction.md#the-numbers)).
+[bot2](../bot/quest-training.md#observation) leaves all of these keys out of what an enemy observes.
 
 `actor_defended` says how a guard met a blow, once for each blow and whoever guards: `objectID` and place `x`, `y` of
 that one, `attackerID`, and `how`, one of `block`, `parry` and `break`. After a break an `actor_hit` with the health lost

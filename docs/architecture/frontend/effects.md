@@ -54,8 +54,8 @@ An `exploded` event of [Fireball](../backend/spells.md#spells) shows fire on the
 ## Ice and lightning ([NovaEffects.js](../../../frontend/public/NovaEffects.js), [ChainEffects.js](../../../frontend/public/ChainEffects.js))
 
 - **The ring of Frost Nova** lies on the ground around a hero whose `atk` is `nova` (`HeroGameObject.renderGround()`, `drawNova()`), as far as the spell reaches
-  (`novaReachOf()` in Progression.js, from the edge of the hero): faint in the wind-up. Then it grows from the hero to there within `NOVA_GROW_SEC`, with frost
-  inside and shards of ice on it, and fades by `NOVA_TIME_SEC`.
+  (`novaReachOf()` in Progression.js, from the edge of the hero): faint in the wind-up. Then it grows from the hero to there in the first `NOVA_GROW_SHARE` of the
+  [recovery](objects.md#clips-animationjs), with frost inside and shards of ice on it, and fades by its end.
 - **The path of Chain Lightning**: a `chained` event of the [chain](../backend/spells.md#the-chain) shows jagged lightning along its `points`, from body to body, with sparks
   around each enemy that it struck (`GameStateManager.handleChained()`, `createChainAnimation()`). With nobody struck the sparks are around the hero. It changes its shape every
   `CHAIN_FRAME_MS` and fades by `CHAIN_TIME_SEC`.

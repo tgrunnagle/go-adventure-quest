@@ -226,7 +226,7 @@ func TestMarauder_Reset_ForgetsAll(t *testing.T) {
 			room.put(hero, at.x, at.y)
 			room.run(tick)
 			for i := range 2 {
-				states = append(states, room.enemy(i).GetState())
+				states = append(states, room.timelessState(room.enemy(i)))
 			}
 		}
 		return states

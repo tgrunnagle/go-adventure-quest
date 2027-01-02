@@ -1,3 +1,4 @@
+import { Constants } from './Constants.js';
 import { MELEE_SWEEP, weaponOf } from './Weapons.js';
 
 // How experience gives levels, and levels attributes and skills: the numbers of backend/pkg/quest/progression.json, which a test compares
@@ -196,6 +197,56 @@ export function parseTimes(text) {
     )));
 }
 
+// The cooldown of a skill of a hero as `times` has it, or null if no weapon that the hero has can use the skill. It is the same
+// with each of them
+const cooldownOf = (hero, skill) => [...parseTimes(hero.times)].find(([id]) => id.endsWith(`+${skill}`))?.[1].cooldownMs ?? null;
+
+// The cooldowns of a hero as its page shows them. Each keeps the length that it had as it began, so that what is left of it
+// does not jump when a point is moved meanwhile
+export class Cooldowns {
+    // By the ID of the skill: when it ends on the sim clock, its length or null, whether the server has left it out of `cd`
+    // since, whether it has shown that it runs, and the time of the page at which it then showed that it is over, or null
+    known = new Map();
+
+    // Notes a new state of the hero
+    note(hero) {
+        const ends = parsePoints(hero.cd);
+        for (const [skill, endMs] of ends) {
+            if (this.known.get(skill)?.endMs === endMs) continue;
+            this.known.set(skill, { endMs, lengthMs: cooldownOf(hero, skill), isSeen: false, readyMs: null });
+        }
+        // The server leaves out one that is over when the next begins, maybe before a frame has shown its end
+        for (const [skill, cooldown] of this.known) cooldown.isGone = !ends.has(skill);
+    }
+
+    // Goes on to a time of the page that shows a sim time
+    show(nowMs, simMs) {
+        if (simMs === null) return;
+        for (const [skill, cooldown] of this.known) {
+            if (simMs >= cooldown.endMs) {
+                if (cooldown.isSeen) cooldown.readyMs ??= nowMs;
+            } else if (cooldown.isGone) {
+                this.known.delete(skill); // A reset took it back
+            } else {
+                cooldown.isSeen = true;
+            }
+        }
+    }
+
+    // How much of the cooldown of a skill is left, from 1 to 0
+    shareLeft(skill, simMs) {
+        const { endMs, lengthMs, isGone } = this.known.get(skill) ?? {};
+        if (simMs === null || isGone || !(endMs > simMs)) return 0;
+        return lengthMs ? Math.min(1, (endMs - simMs) / lengthMs) : 1;
+    }
+
+    // Whether a skill has just got ready
+    isFlashing(skill, nowMs) {
+        const readyMs = this.known.get(skill)?.readyMs ?? null;
+        return readyMs !== null && nowMs - readyMs < Constants.HUD_SKILL_READY_MS;
+    }
+}
+
 const sumOf = (points) => [...points.values()].reduce((sum, n) => sum + n, 0);
 
 // What the attributes and the passive skills of a hero make of the damage of a weapon of an attack set, in percent. hero
@@ -234,11 +285,14 @@ function activeDamage(hero, { active }, weaponDamage, rank) {
     return mapRange(weaponDamage, drawn => Math.floor((drawn * ofHero * percent + 5000) / 10000));
 }
 
-// What an active skill costs and how long it cools down with points on the attribute of its tree, for people
-function costOf({ stamina, mana, cooldownMs }, points) {
+// What an active skill costs and how long it cools down with points on the attribute of its tree, for people. The cooldown of
+// one that the hero has learned is what the server says, which it does only for a weapon that the hero has
+function costOf(hero, { skill, active: { stamina, mana, cooldownMs } }, points) {
     const left = leftOf(points, ACTIVE_PER_POINT.costPercent);
     const cost = mana ? `${Number((mana * left).toFixed(1))} mana` : `${Math.ceil(stamina * left)} stamina`;
-    return `${cost}, ${Number((cooldownMs * leftOf(points, ACTIVE_PER_POINT.cooldownPercent) / 1000).toFixed(2))} s cooldown`;
+    const isLearned = parsePoints(hero.skills).get(skill) > 0;
+    const coolsMs = isLearned ? cooldownOf(hero, skill) : cooldownMs * leftOf(points, ACTIVE_PER_POINT.cooldownPercent);
+    return coolsMs === null ? cost : `${cost}, ${Number((coolsMs / 1000).toFixed(2))} s cooldown`;
 }
 
 // What all ranks of a hero give of a number that a passive skill has for each rank. isIt says which skills count
@@ -248,11 +302,12 @@ const givenByRanks = (hero, number, isIt = () => true) => {
 };
 
 // activeRow() of a spell. Its cost and its cooldown are the same at every rank
-function spellRow(hero, { tree, attribute, active, lastRank }, rank) {
+function spellRow(hero, known, rank) {
+    const { tree, attribute, active, lastRank } = known;
     const { damage, damagePerRank, synergy, perPoint, attack, slowMs, goesThrough } = active;
     const points = parsePoints(hero.attrs).get(attribute) ?? 0;
     const given = synergy ? (parsePoints(hero.skills).get(synergy.skill) ?? 0) * synergy.damagePerRank : 0;
-    const percent = 100 + points * perPoint.damagePercent + givenByRanks(hero, 'spellPercent', known => known.tree === tree);
+    const percent = 100 + points * perPoint.damagePercent + givenByRanks(hero, 'spellPercent', passive => passive.tree === tree);
     // Rounded as on the server: halves up
     const damageAt = (atRank) => (atRank === 0 ? 0
         : Math.floor(((damage + (atRank - 1) * damagePerRank + given) * percent + 50) / 100));
@@ -266,20 +321,21 @@ function spellRow(hero, { tree, attribute, active, lastRank }, rank) {
             goesThrough && 'Flies through enemies',
             attack.mechanic === 'chain' && `Strikes up to ${attack.chainStrikes} enemies: one within ${attack.chainFirstPx} px, and then each within ${attack.chainNextPx} px of the last`,
             slowMs && `Slows for ${(slowMs + givenByRanks(hero, 'slowMs')) / 1000} s`,
-            costOf(active, points),
+            costOf(hero, known, points),
         ].filter(Boolean).join('. '),
         needsWeapon: null,
     };
 }
 
 // activeRow() of a skill that heals and taunts
-function tauntRow(hero, { skill, attribute, active, lastRank }, rank) {
+function tauntRow(hero, known, rank) {
+    const { skill, attribute, active, lastRank } = known;
     const points = parsePoints(hero.attrs).get(attribute) ?? 0;
     const heal = (atRank) => (atRank === 0 ? 0 : active.attack.heal + (atRank - 1) * active.healPerRank + Math.floor(points * active.perPoint.heal));
     return {
         now: `Heals ${heal(rank)}`,
         next: rank < lastRank ? heal(rank + 1) : null,
-        details: `Taunts enemies within ${tauntRadiusOf(hero, skill)} px for ${active.attack.tauntMs / 1000} s. ${costOf(active, points)}`,
+        details: `Taunts enemies within ${tauntRadiusOf(hero, skill)} px for ${active.attack.tauntMs / 1000} s. ${costOf(hero, known, points)}`,
         needsWeapon: null,
     };
 }
@@ -300,26 +356,29 @@ function activeRow(hero, known, rank) {
         next: isRight && rank < lastRank ? damage(rank + 1) : null,
         details: [
             synergy && `+${(parsePoints(hero.skills).get(synergy.skill) ?? 0) * synergy.damagePercentPerRank}% from ${from}, ${synergy.damagePercentPerRank}% for each rank`,
-            costOf(active, points),
+            costOf(hero, known, points),
         ].filter(Boolean).join('. '),
         needsWeapon: isRight ? null : `Needs a ${attackSet} weapon`,
     };
 }
 
-// The slots of a hero as the bar shows them, as { key, name, isDimmed, secondsLeft }. name is null for an empty one,
-// isDimmed is whether the hero has the wrong weapon for the skill, or no stamina, or for a spell too little mana, and
-// secondsLeft is of its cooldown at a sim time
-export function skillSlots(hero, simMs) {
-    const cooldowns = parsePoints(hero.cd);
+// The slots of a hero as the bar shows them, as { key, id, name, isDimmed, secondsLeft, shareLeft }. id and name are null for an
+// empty one, isDimmed is whether the hero has the wrong weapon for the skill, or no stamina, or for a spell too little mana, and
+// `secondsLeft` and `shareLeft` say what is left of its cooldown at `simMs`. `cooldowns` is the Cooldowns of the hero, which
+// gives `shareLeft`
+export function skillSlots(hero, simMs, cooldowns) {
+    const ends = parsePoints(hero.cd);
     const canPay = (id) => {
         const mana = manaCostOf(hero.attrs, id);
         return mana === null ? hero.st > 0 : hasManaFor(hero.mp, mana);
     };
     return slotsOf(hero).map((id, i) => ({
         key: String(i + 1),
+        id,
         name: id && (ACTIVE_SKILLS.find(({ skill }) => skill === id)?.name ?? id),
         isDimmed: !worksWith(id, weaponOf(hero.wpn).attackSet) || !canPay(id),
-        secondsLeft: simMs === null ? 0 : Math.max(0, Math.ceil(((cooldowns.get(id) ?? 0) - simMs) / 1000)),
+        secondsLeft: simMs === null ? 0 : Math.max(0, Math.ceil(((ends.get(id) ?? 0) - simMs) / 1000)),
+        shareLeft: cooldowns.shareLeft(id, simMs),
     }));
 }
 

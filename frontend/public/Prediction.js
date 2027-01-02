@@ -4,6 +4,7 @@
 // Actor.updateGuard(), rules.roll()). Their numbers come from the server: those for moving as `moves`, and the times of the
 // attacks as the key `times` of the hero
 
+import { RECOVER, RECOVERY, ROLL, WINDUP } from './Animation.js';
 import { Constants } from './Constants.js';
 import { hasManaFor, manaCostOf, parsePoints, parseTimes } from './Progression.js';
 
@@ -17,16 +18,12 @@ const MAX_AHEAD_MS = 1000;
 // How many of the last presses that the server has are kept: one of them may still wait, or be the roll of now
 const PRESSES_KEPT = 10;
 
-// The parts of an attack (state key `sw`), and the values of `act`
-const WINDUP = 'windup';
-const RECOVERY = 'recovery';
-const ROLL = 'roll';
-const RECOVER = 'recover';
+// The other values of the state key `act`
 const GUARD = 'guard';
 const STAGGER = 'stagger';
 
 // What of a state the prediction starts from
-const BASE_KEYS = ['x', 'y', 'dx', 'dy', 'sw', 'atk', 'act', 'st', 'mp', 'dead', 'wpn', 'attrs', 'skills', 'times', 'cd', 'ack', 'ackMs', 'endMs', 'wait'];
+const BASE_KEYS = ['x', 'y', 'dx', 'dy', 'sw', 'atk', 'act', 'st', 'mp', 'dead', 'wpn', 'attrs', 'skills', 'times', 'cd', 'ack', 'ackMs', 'endMs', 'partMs', 'wait'];
 // The types of the inputs that wait as presses until they can begin
 const PRESSES = ['attack', 'skill', 'roll'];
 
@@ -50,7 +47,7 @@ const steer = (held) => {
 // A hero that moves on in the time of the page, by the rules of the server
 class PredictedHero {
     constructor(fields, moves, slide) {
-        Object.assign(this, { dx: 0, dy: 0, doing: '', skill: '', untilMs: 0, rollLeftMs: 0, rollDirection: 0, pressed: null, startedBy: null }, fields);
+        Object.assign(this, { dx: 0, dy: 0, doing: '', skill: '', untilMs: 0, partMs: 0, rollLeftMs: 0, rollDirection: 0, pressed: null, startedBy: null }, fields);
         this.moves = moves;
         this.slide = slide;
     }
@@ -72,9 +69,11 @@ class PredictedHero {
                 this.doing = RECOVERY;
                 // In an attack whose times the server has not said, until it says that it is over
                 this.untilMs += this.attack?.recoveryMs ?? Infinity;
+                this.partMs = this.attack?.recoveryMs ?? 0;
             } else if (this.doing === ROLL) {
                 this.doing = RECOVER;
-                this.untilMs += this.moves.roll.recoveryMs;
+                this.partMs = this.moves.roll.recoveryMs;
+                this.untilMs += this.partMs;
             } else {
                 this.doing = '';
             }
@@ -103,14 +102,16 @@ class PredictedHero {
         this.startedBy = press;
         if (press.type === 'roll') {
             this.doing = ROLL;
-            this.untilMs = this.nowMs + this.moves.roll.movingMs;
+            this.partMs = this.moves.roll.movingMs;
+            this.untilMs = this.nowMs + this.partMs;
             [this.rollLeftMs, this.rollDirection] = [this.moves.roll.movingMs, press.direction];
             return;
         }
         this.skill = press.type === 'skill' ? press.skill : '';
         this.attack = attack;
         this.doing = WINDUP;
-        this.untilMs = this.nowMs + attack.windupMs;
+        this.partMs = attack.windupMs;
+        this.untilMs = this.nowMs + this.partMs;
         if (this.skill) this.cooldowns.set(this.skill, this.nowMs + (attack.cooldownMs ?? Infinity));
     }
 
@@ -367,12 +368,13 @@ export class Prediction {
             held: this.held, isGuardHeld: this.isGuardHeld, isGuardUp: act === GUARD, isDead: Boolean(dead), hasStamina: st > 0,
             mana: state.mp ?? 0, attrs: state.attrs,
             times, weaponAt: (atMs) => this.weaponAt(atMs), attack: this.attack?.times, skill, ranks: parsePoints(state.skills),
-            cooldowns: new Map([...parsePoints(state.cd)].map(([skill, ms]) => [skill, ms + simOffsetMs])), doing, untilMs: endMs + simOffsetMs,
+            cooldowns: new Map([...parsePoints(state.cd)].map(([skill, ms]) => [skill, ms + simOffsetMs])), doing, untilMs: endMs + simOffsetMs, partMs: state.partMs ?? 0,
             rollLeftMs, rollDirection: this.roll?.direction, pressed: surePress, surePress,
         }, this.moves, this.slide);
     }
 
-    // Where the hero is drawn at a time of the page and what it does, as { x, y, dx, dy, sw, atk, act, startedBy }:
+    // Where the hero is drawn at a time of the page and what it does, as { x, y, dx, dy, sw, atk, act, endMs, partMs, startedBy }:
+    // endMs is when the part that it is in ends, in the time of the page, and partMs how long that takes in all, or 0 both.
     // startedBy is the input of an attack, a skill or a roll that the server has not shown yet, or null. null if nothing is predicted
     at(nowMs) {
         const { hero } = this;
@@ -385,6 +387,10 @@ export class Prediction {
             x += offX * left;
             y += offY * left;
         }
-        return { x, y, dx: hero.dx, dy: hero.dy, sw: hero.swing, atk: hero.usedSkill, act: hero.act, startedBy: hero.doing ? hero.startedBy : null };
+        const isTimed = Boolean(hero.doing) && hero.partMs > 0;
+        return {
+            x, y, dx: hero.dx, dy: hero.dy, sw: hero.swing, atk: hero.usedSkill, act: hero.act,
+            endMs: isTimed ? hero.untilMs : 0, partMs: isTimed ? hero.partMs : 0, startedBy: hero.doing ? hero.startedBy : null,
+        };
     }
 }

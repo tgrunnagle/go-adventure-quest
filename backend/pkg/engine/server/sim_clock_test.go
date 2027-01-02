@@ -63,9 +63,20 @@ func TestGameRoomReset_PendingRespawn_Cleared(t *testing.T) {
 	control.Reset()
 	assertDead(t, room, "ann", false)
 
+	// The rooms show different times, so the end of what an actor does counts from now
+	statesOf := func(room *GameRoom, clock *simclock.ManualClock) map[string]map[string]interface{} {
+		states := room.GetAllGameObjectStates()
+		for _, state := range states {
+			if endMs, isActor := state[quest.StateEndMs].(int64); isActor && endMs != 0 {
+				state[quest.StateEndMs] = endMs - clock.Now().UnixMilli()
+			}
+		}
+		return states
+	}
+
 	// Past the time at which the dead hero would have come back
 	for elapsed := time.Duration(0); elapsed <= quest.Hero.Respawn+time.Second; elapsed += testTickInterval {
-		if got, want := room.GetAllGameObjectStates(), control.GetAllGameObjectStates(); !reflect.DeepEqual(got, want) {
+		if got, want := statesOf(room, clock), statesOf(control, controlClock); !reflect.DeepEqual(got, want) {
 			t.Fatalf("%v after the reset the objects are\n%v, want\n%v as in the room where nobody died", elapsed, got, want)
 		}
 		tickRoom(room, clock)

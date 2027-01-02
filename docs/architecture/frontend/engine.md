@@ -211,7 +211,7 @@ Game timing and rendering constants:
 - Aim sending: `AIM_SEND_INTERVAL_MS = 50`, `AIM_SEND_TOLERANCE_RAD = 0.01`
 - Controller settings (`PAD_*`): press and release levels, reticle distance
 - The lock on an enemy (`LOCK_*`): how far from the reticle another one can be for a change to it, and the ring around the locked target
-- Actors: the height of the middle of a body (`BODY_HEIGHT_PX`), walk frames, swing, bow draw, health bars, rolls, guard, stagger, taunt, shadows (`ACTOR_*`, `HERO_*`, `ENEMY_*`), bolts (`BOLT_*`), and the HUD with its bars and its active skills (`HUD_*`)
+- Actors: the height of the middle of a body (`BODY_HEIGHT_PX`), health bars, guard, stagger, taunt, shadows (`ACTOR_*`, `HERO_*`, `ENEMY_*`), bolts (`BOLT_*`), and the HUD with its bars and its active skills (`HUD_*`)
 - Explosions: times, colours and sparks (`EXPLOSION_*`)
 - The ring of Frost Nova (`NOVA_*`) and the path of Chain Lightning (`CHAIN_*`): times, sizes and colours, and the colours of ice and lightning (`ICE_COLOR`, `LIGHTNING_COLOR`)
 - What the main quest says: times, width, font and colours (`GOAL_*`, `NEW_GOAL_*`, `LAST_WORDS_*`, `STORY_*`)

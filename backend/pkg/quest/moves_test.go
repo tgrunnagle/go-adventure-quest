@@ -76,7 +76,7 @@ func recordedState(hero *Actor, start time.Time) map[string]any {
 	for _, key := range []string{
 		constants.StateX, constants.StateY, constants.StateDx, constants.StateDy, constants.StateRadius, constants.StateDead,
 		StateSwing, StateAct, StateStamina, StateWeapon, StateAck, StateWait,
-		StateSkills, StateUsedSkill, StateMana, StateAttributes, StateTimes,
+		StateSkills, StateUsedSkill, StateMana, StateAttributes, StateTimes, StatePartMs,
 	} {
 		state[key], _ = hero.GetStateValue(key)
 	}

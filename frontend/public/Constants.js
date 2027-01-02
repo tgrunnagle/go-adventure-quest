@@ -93,20 +93,14 @@ export class Constants {
 
     // Actors (see ActorGameObject.js)
     static BODY_HEIGHT_PX = 18; // from the ground up to the middle of a body, where weapons, the mouse and bolts without a height of their own are
-    static ACTOR_WALK_FRAME_MS = 160; // time each of the two walk frames shows
-    static ACTOR_SWING_SEC = 0.12; // from the blow until the weapon has crossed the arc
     static ACTOR_WEAPON_INSET_PX = 2; // from the edge of the actor in to the grip of its weapon
-    static ACTOR_BOW_DRAW_SEC = 0.3; // from the start of the wind-up until the bow is fully drawn
-    static HERO_BOW_DRAW_SEC = 0.12; // the same for a hero, whose wind-up is shorter
     static ACTOR_HIT_FLASH_MS = 120;
-    static HERO_ROLL_FRAME_MS = 100; // time each of the four frames of a roll shows, which is one turn in all
     static ENEMY_TAUNTED_MS = 1000; // time the mark over the head of an enemy shows that a hero has taunted
     static ENEMY_TAUNTED_TEXT = '!';
     static ENEMY_TAUNTED_FONT = '32px VT323, Arial';
     static ENEMY_TAUNTED_COLOR = '#ffd34d';
     static HERO_TAUNT_COLOR = '#ffd34d'; // of the ring around a hero, as far as it taunts
     static HERO_TAUNT_WINDUP_ALPHA = 0.3;
-    static HERO_TAUNT_FADE_SEC = 0.3; // as long as its recovery
     static ACTOR_STAGGER_FRAME_MS = 150; // time each of the two frames of the stars over its head shows
     static HERO_GUARD_GAP_PX = 3; // from the edge of the hero to its guard
     static ENEMY_SHIELD_DOWN_RAD = -2; // from the direction of the enemy to the side where it lets its shield down
@@ -140,8 +134,7 @@ export class Constants {
     static LIGHTNING_COLOR = '#ffe98a'; // of Lightning until its sprite loads
     static NOVA_FILL_COLOR = '#d9f2ff';
     static NOVA_WINDUP_ALPHA = 0.25;
-    static NOVA_GROW_SEC = 0.15; // until the ring is as wide as it harms
-    static NOVA_TIME_SEC = 0.4; // in all, which is how long the hero recovers
+    static NOVA_GROW_SHARE = 0.375; // of the recovery of the hero, until the ring is as wide as it harms
     static NOVA_FILL_ALPHA = 0.4;
     static NOVA_SHARD_COUNT = 24; // that stand on the ring
     static NOVA_SHARD_PX = 12; // how high they stand
@@ -186,6 +179,9 @@ export class Constants {
     static HUD_SKILL_FONT = '16px VT323, Arial';
     static HUD_SKILL_DIMMED_ALPHA = 0.55; // what is less could not be read
     static HUD_SKILL_COOLDOWN_COLOR = '#e0b04a';
+    static HUD_SKILL_SHADE_COLOR = 'rgba(40, 64, 128, 0.55)'; // over what is left of a cooldown, behind the texts
+    static HUD_SKILL_READY_COLOR = 'rgba(255, 226, 176, 0.45)'; // of the flash when it is over
+    static HUD_SKILL_READY_MS = 200; // how long that lasts
     static HUD_BOSS_WIDTH_PX = 420; // of the health bar of a boss, in the lower middle and higher than that, if there is so much room
     static HUD_BOSS_MIN_WIDTH_PX = 180;
     static HUD_DEAD_FONT = '48px VT323, Arial';
