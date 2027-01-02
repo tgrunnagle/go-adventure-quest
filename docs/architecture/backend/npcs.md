@@ -10,7 +10,8 @@
 > client](../frontend/talk-window.md), [Input and aim](../frontend/input.md), [Game objects of the client](../frontend/objects.md)
 
 An **NPC** is somebody on a map who talks. It is an `NPC`, an object of the type `npc`, and no [actor](quest.md#actors): nothing
-harms, targets, pushes or stops at it, and it never moves. `newRules()` puts those of the map in the room (`placeNPCs()`). A
+harms, targets, pushes or stops at it, and it never moves. Something to look at, such as the broken cart, is an NPC too, whose lines
+describe it. `newRules()` puts those of the map in the room (`placeNPCs()`). A
 [training room](training-step.md#training-mode), which every stepped room is, has none.
 
 A **conversation** is one hero's own walk through the lines of an NPC. Where it is is not saved, but a choice
@@ -44,11 +45,11 @@ A choice has:
 {"id": "hello", "text": "Mind the hole. It's taken.", "choices": [{"text": "Who is it for?", "to": "aldous"}, {"text": "Goodbye."}]}
 ```
 
-`parseNPCs()` reads a file, and the server does not start with one that has a fault. The error names the map and the NPC.
-It refuses:
+`readNPCs()` reads the files, each with `parseNPCs()`, and the server does not start with one that has a fault. The error names the map and
+the NPC. `parseNPCs()` refuses:
 
 - a last start with a condition, as then an NPC could have nothing to say
-- a condition without exactly one of the four keys, about a boss that there is not, or about a fact that no choice of any map notes
+- a condition without exactly one of the four keys, or about a boss that there is not
 - a reward without a `note` or a `to`, with neither `xp` nor `weapon`, with less than 1 experience, or with a weapon that is no [item](items.md)
 - a start or a `to` that names no line, and a line to which nothing leads from a start
 - a text of a line that is empty or has more than 240 characters, and one of a choice that is empty or has more than 80
@@ -56,6 +57,8 @@ It refuses:
 - two NPCs of a map, or two lines of an NPC, with the same ID
 - a cell in a block or outside the map
 - an NPC without an ID, a name, a look or a start, and a key that the files do not have
+
+Once it has all files, `readNPCs()` also refuses a condition about a fact that no choice of any map notes (`checkFacts()`).
 
 The NPCs of the game:
 
@@ -72,8 +75,8 @@ The NPCs of the game:
 
 ## Facts and conditions
 
-A **fact** is a name that a choice notes about the hero who makes it, such as `maren-met`. A hero has it for good: after an exit, in every
-zone, and with the [world](worlds.md#what-is-saved) after a restart. Each hero has its own, and no message has them.
+A **fact** is a name that a choice notes about the hero who makes it, such as `maren-met`. A hero has it until a
+[reset](items.md#death-leaving-and-reset): after an exit, in every zone, and with the [world](worlds.md#what-is-saved) after a restart. Each hero has its own, and no message has them.
 
 A **condition** has one key:
 

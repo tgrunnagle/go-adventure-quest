@@ -278,10 +278,11 @@ Each term links to the section that defines it.
   ([the party](bot/quest-training.md#the-party)).
 - **Checkpoint**: a fire where a hero that touched it comes back to life
   ([actors](backend/quest.md#actors)).
-- **NPC**: somebody on a map who talks with heroes and has no part in the fights ([NPCs](backend/npcs.md)).
+- **NPC**: somebody on a map who talks with heroes and has no part in the fights, or something to look at, whose lines describe it
+  ([NPCs](backend/npcs.md)).
 - **Conversation**: what a hero and an NPC say to each other: a line of the NPC at a time, with choices that lead to the next one
   ([conversations](backend/npcs.md#the-actions), [talk window](frontend/talk-window.md)).
-- **Fact**: what a choice in a conversation notes about a hero, for good. Lines and choices of NPCs can depend on it
+- **Fact**: what a choice in a conversation notes about a hero, until a reset. Lines and choices of NPCs can depend on it
   ([facts and conditions](backend/npcs.md#facts-and-conditions)).
 - **Reward**: the experience or the weapon that a hero gets once, along with a fact ([rewards](backend/npcs.md#rewards)). Not the reward of
   training, which is a number for the learner ([training enemies](bot/quest-training.md)).
@@ -306,7 +307,7 @@ Each term links to the section that defines it.
 - **Player token**: what the server gives a player of a room, and no proof of an account
   ([login](backend/login.md#login)).
 - **Username**: the name that a player joins with, with login that of its account. Without login it stands for one hero in one
-  world, which keeps its items, checkpoint, experience, attributes and skills when its player leaves ([usernames](backend/rooms.md#usernames)).
+  world, which keeps its items, checkpoint, experience, attributes, skills and facts when its player leaves ([usernames](backend/rooms.md#usernames)).
 - **Bot player**: a player that joined with `isBot: true` ([bot players](backend/bot-api.md#bot-players)).
 - **Training room**: a room created with training options, which may run faster than real time
   ([training mode](backend/training-step.md#training-mode)).

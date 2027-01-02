@@ -15,8 +15,9 @@
 > **Related**: [Mana and spells](spells.md), [The quest](quest.md), [Items](items.md), [Worlds](worlds.md), [Zones](zones.md), [Game
 > objects of the client](../frontend/objects.md), [Effects and sounds](../frontend/effects.md)
 
-A hero gets **experience** for the enemies that die in its zone and as the [reward](npcs.md#rewards) of a conversation, and with enough of it a new **level**. A hero begins at level 1
-without experience. A new level does not heal. It gives points, with which the player raises the [attributes](#attributes) of its hero and learns [skills](#skills).
+A hero gets **experience** for the enemies that die in its zone and as the [reward](npcs.md#rewards) of a conversation, and with
+enough of it a new **level**. A hero begins at level 1 without experience. A new level does not heal. It gives points, with which the
+player raises the [attributes](#attributes) of its hero and learns [skills](#skills).
 
 | File | Has |
 |------|-----|
@@ -242,8 +243,8 @@ When an enemy dies, `bury()` gives each hero of its [zone](zones.md) all of this
 - **A hero that left**, or that is in another zone, gets none.
 - **A [boss](boss.md#what-it-leaves)** gives it only the first time that it dies in a world.
 
-A choice in a [conversation](npcs.md#rewards) gives experience only to the hero that makes it, and once: 20 for the first talk with somebody
-who has a story, and 150 for the end of that story, which is as much as three skeletons give. `gain()` adds both kinds.
+A choice in a [conversation](npcs.md#rewards) can give experience too, only to the hero that makes it, and once. Each
+[reward](npcs.md#rewards) has its own amount: for now 20 or 150. 150 is as much as three skeletons give. `gain()` adds both kinds.
 
 The kill itself still counts only for those who [harmed the enemy](quest.md#actors). All enemies of the Vale give 930 together.
 `parseKinds()` refuses an enemy without `xp`, or with none to give, and a hero with it.

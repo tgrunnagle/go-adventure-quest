@@ -120,7 +120,7 @@ things (`engine.Owner`, `ConnectedPlayer.owner()`):
 Training rooms, stepped ones included, have no such rule. In all others:
 
 - **After a leave**, the world keeps what the [ruleset](ruleset.md) saved of the identity. In the quest
-  that is its [items, checkpoint](items.md#death-leaving-and-reset), [experience, attributes and skills](progression.md). Who joins with the same identity gets it, in the zone of the
+  that is its [items, checkpoint](items.md#death-leaving-and-reset), [experience, attributes and skills](progression.md), and [facts](npcs.md#facts-and-conditions). Who joins with the same identity gets it, in the zone of the
   checkpoint. With a database it [lasts longer](worlds.md) than the rooms.
 - **While it has a connection**, an identity cannot join again: 409, "\<name> is playing in
   this game", with the name of the player that is there.

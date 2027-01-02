@@ -55,7 +55,8 @@ master is. In a world that wakes, all enemies are at home, also a dead boss, and
   of it, as only the rules can read it. The state of the quest has a version of its own there: in 1 a hero is its username, and in 2 it can
   be an account's. The server reads both. The world is saved in format 2 with its next change. A server from before refuses it then, with 409.
 - **Versions 3 to 12 of the quest** have zones and heroes as now, and are read too. 12 is from before there were facts, so no hero has one. The version
-  went up with them so that an older server refuses the world, instead of losing them, with which a hero could get its rewards again. 11 is also from before there were the trees of Frost and Lightning, and 10 also from
+  went up with them so that an older server refuses the world: it would lose the facts, and a hero could get its rewards again. 11 is
+  also from before there were the trees of Frost and Lightning, and 10 also from
   before there were Intelligence and the tree of Fire. The version went up with them so that an older server refuses the world, instead of freeing all points or ranks
   of a hero that has spent one there. 9 is also from before there were slots, so each hero gets its learned
   active skills in them, in the order of the file (`firstSlots()`). 8 is also from before there were bosses, so none has left
@@ -121,7 +122,7 @@ of a world, asleep or awake, and a world keeps its code for good. The password o
 ## Leaving
 
 Who exits, or has had [no connection for 60 s](rooms.md#without-a-connection), leaves its world, and its hero
-keeps its items, its checkpoint, its experience, its attributes and its skills for the next join of [its player](#whose-hero-it-is). A server that starts knows no players of the
+keeps its items, its checkpoint, its experience, its attributes, its skills and its [facts](npcs.md#facts-and-conditions) for the next join of [its player](#whose-hero-it-is). A server that starts knows no players of the
 one before: it refuses their `RejoinGame` with "Room not found", and takes their join. The page does that [by
 itself](../frontend/react-app.md#the-way-back).
 
