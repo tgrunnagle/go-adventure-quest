@@ -56,8 +56,13 @@ test('AC1.1: a player learns Bash and staggers a skeleton with it, as both playe
     }
     return (await hits[0]()).healths.length;
   }, { intervals: [50], timeout: 30_000 }).toBeGreaterThan(1);
+  // Bash does 33 to 42 damage with a sword, and both pages see the same
+  const [full, left] = (await hits[0]()).healths;
+  expect(full).toBe(150);
+  expect(full - left).toBeGreaterThanOrEqual(33);
+  expect(full - left).toBeLessThanOrEqual(42);
   for (const i of [0, 1]) {
-    await expect.poll(async () => (await hits[i]()).healths.slice(0, 2)).toEqual([150, 112]);
+    await expect.poll(async () => (await hits[i]()).healths.slice(0, 2)).toEqual([full, left]);
     await expect.poll(staggered[i]).toContain(SKELETON);
   }
 });
@@ -96,7 +101,11 @@ test('AC1.2: a player moves the point to Heavy Shot and hits an archer with one 
     await alice.keyboard.press('1');
     return false;
   }, { intervals: [200], timeout: 40_000 }).toBe(true);
-  expect((await hits()).healths.slice(0, 2)).toEqual([75, 45]);
+  // Heavy Shot does 24 to 36 damage
+  const [full, left] = (await hits()).healths;
+  expect(full).toBe(75);
+  expect(full - left).toBeGreaterThanOrEqual(24);
+  expect(full - left).toBeLessThanOrEqual(36);
   // Each use is one large bolt, also one that has just begun
   await expect.poll(async () => {
     const { bolts, uses } = await hits();
@@ -206,7 +215,7 @@ test('AC1.1 of Challenge: Bob uses it, is healed by 20 and takes the archer from
   const { alice, bob } = await startTwoPlayerGame(newPlayerPage);
   // Alice waits in the camp, where no enemy comes to see her
   await walkToPlace(alice, 'Alice', { x: 150, y: 280 });
-  // Bob kills the skeleton alone. That takes 6 blows, in which it strikes him at least once, so that all of the heal counts
+  // Bob kills the skeleton alone. That takes 6 or 7 blows, in which it strikes him at least once, so that all of the heal counts
   await fightUntil(bob, 'Bob', async () => (await heroOf(bob, 'Bob')).lvl >= 2, { id: SKELETON, way: [{ x: 360, y: 200 }, OUTSIDE] });
   await learn(bob, 'Bob', 'Challenge', 'challenge');
   // In the camp, where the archer does not see him

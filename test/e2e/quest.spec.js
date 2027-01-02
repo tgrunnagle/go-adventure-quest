@@ -62,7 +62,7 @@ test('two players in one world kill an enemy together, on a map larger than the 
 
   await Promise.all([walkTo(alice, 'Alice', 'x', GATE_X), walkTo(bob, 'Bob', 'x', GATE_X)]);
   const { mh } = await firstEnemy(alice);
-  // Each of them strikes it. The enemy sees neither die: it takes six blows
+  // Each of them strikes it. The enemy sees neither die: it takes six blows or seven
   await strikeUntilBelow(bob, 'Bob', mh);
   await expect.poll(async () => (await firstEnemy(alice)).h).toBeLessThan(mh);
   await strikeUntilBelow(alice, 'Alice', 1);
