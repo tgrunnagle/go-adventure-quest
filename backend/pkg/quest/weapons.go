@@ -24,9 +24,27 @@ type Weapon struct {
 	AttackSet string
 	// Stamina is what each attack with the weapon costs
 	Stamina int
-	// Primary is the attack that a press starts, with the damage of the weapon: that of its set in slotPrimary, with the
+	// Damage is the range from which each attack with the weapon draws its damage (see drawDamage)
+	Damage DamageRange
+	// Primary is the attack that a press starts, with all but its damage: that of its set in slotPrimary, with the
 	// numbers that the weapon has in place of some of them. SetPrimary is the one of the set
 	Primary, SetPrimary Attack
+}
+
+// DamageRange is a range of damage, from its least to its most, both of which can come.
+type DamageRange struct {
+	Min int `json:"min"`
+	Max int `json:"max"`
+}
+
+func (d DamageRange) check() error {
+	switch {
+	case d.Min < 1:
+		return fmt.Errorf("the min of damage (%d) must be given and at least 1", d.Min)
+	case d.Max < d.Min:
+		return fmt.Errorf("the max of damage (%d) must be given and not less than its min (%d)", d.Max, d.Min)
+	}
+	return nil
 }
 
 //go:embed items.json
@@ -49,12 +67,13 @@ func mustParseItems(file []byte) (*Weapon, []*Weapon) {
 
 // weaponEntry is a weapon in the data file.
 type weaponEntry struct {
-	Weapon    string `json:"weapon"`
-	Name      string `json:"name"`
-	Cell      string `json:"cell"`
-	Damage    int    `json:"damage"`
-	Stamina   int    `json:"stamina"`
-	AttackSet string `json:"attackSet"`
+	Weapon string `json:"weapon"`
+	Name   string `json:"name"`
+	Cell   string `json:"cell"`
+	// Damage is the range from which each attack draws its damage
+	Damage    DamageRange `json:"damage"`
+	Stamina   int         `json:"stamina"`
+	AttackSet string      `json:"attackSet"`
 	// Primary has the numbers that the weapon has in place of those of the attack of its set, or is nil
 	Primary json.RawMessage `json:"primary"`
 }
@@ -164,8 +183,8 @@ func (e weaponEntry) parse(primaries map[string]attackEntry, isDefault, isLeft b
 	if e.Weapon == "" || e.Name == "" {
 		return nil, fmt.Errorf("weapon and name (%q) must be given", e.Name)
 	}
-	if e.Damage <= 0 {
-		return nil, errors.New("damage must be given and more than 0")
+	if err := e.Damage.check(); err != nil {
+		return nil, err
 	}
 	if e.Stamina <= 0 {
 		return nil, errors.New("stamina must be given and more than 0")
@@ -178,8 +197,9 @@ func (e weaponEntry) parse(primaries map[string]attackEntry, isDefault, isLeft b
 	if err != nil {
 		return nil, err
 	}
-	weapon := &Weapon{ID: e.Weapon, Name: e.Name, AttackSet: e.AttackSet, Stamina: e.Stamina, Primary: primary, SetPrimary: ofSet.attack()}
-	weapon.Primary.Damage = e.Damage
+	weapon := &Weapon{
+		ID: e.Weapon, Name: e.Name, AttackSet: e.AttackSet, Stamina: e.Stamina, Damage: e.Damage, Primary: primary, SetPrimary: ofSet.attack(),
+	}
 	switch {
 	case isDefault && e.Cell != "":
 		return nil, errors.New("the default weapon is no item, so it has no cell")

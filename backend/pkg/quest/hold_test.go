@@ -409,7 +409,7 @@ func TestHold_BreakEndsWhatBegan(t *testing.T) {
 	room.actSeen(hero, strikeKey, float64(room.clock.Now().UnixMilli()))
 	room.run(200 * ms)
 	actIs(t, "after the break", hero, ActStagger)
-	if enemy.health != Skeleton.MaxHealth-Sword.Primary.Damage {
+	if enemy.health != Skeleton.MaxHealth-Sword.Damage.Min {
 		t.Errorf("the enemy has %d health, want one blow less than %d", enemy.health, Skeleton.MaxHealth)
 	}
 

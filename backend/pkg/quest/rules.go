@@ -108,6 +108,7 @@ func newRules(room engine.Room) *rules {
 // that came through a passage is beside that.
 func (r *rules) NewPlayer(join engine.Join) game_objects.GameObject {
 	hero := newActor(join.PlayerID, join.Name, Hero, r.room.Clock())
+	hero.intn = r.room.Intn
 	hero.username, hero.account = join.Username, join.Account
 	hero.dir, hero.aim = math.Pi/2, math.Pi/2
 	saved := r.readSaved(join.Saved)

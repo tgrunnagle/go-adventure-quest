@@ -41,7 +41,7 @@ These are the numbers of a hero:
 - Coming to life and a reset give all of it back (`live()`).
 
 So a hero without [Deep Breath](progression.md#skills) and with every [attribute](progression.md#attributes) at 10 that strikes on and on with a sword is out of stamina after 7 blows, with a longsword after 4 and
-with a bow after 9. An attack with a greatsword takes longer than the pause, so some is back before the next one, and it never has to stop. A skeleton takes 6 blows of a sword. A hero without stamina can still roll about every
+with a bow after 9. An attack with a greatsword takes longer than the pause, so some is back before the next one, and it never has to stop. A skeleton takes 6 or 7 blows of a sword. A hero without stamina can still roll about every
 820 ms and cast [spells](spells.md#spells), but does nothing else then.
 
 ## The roll

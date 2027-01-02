@@ -399,7 +399,7 @@ func TestWarden_StaysInItsHall(t *testing.T) {
 		room, warden := cryptWarden(t, engine.Options{})
 		hero := room.join("ann")
 		room.put(hero, hallDoorX, hallTop-60)
-		room.apply(room.rules.loose(hero, &Bow.Primary)[0])
+		room.apply(room.rules.loose(hero, attackOf(Bow))[0])
 		bolt := room.bolts()[0]
 		bolt.x, bolt.y, bolt.leftPx = warden.x, warden.y+40, 100
 		bolt.dx, bolt.dy = 0, -420
@@ -573,7 +573,7 @@ func TestSave_BossAndItsItem(t *testing.T) {
 	check("picked up", 1)
 	room.act(ann, types.Action{Type: "equip", Target: id})
 	room.run(tick)
-	if check("in hand", 1); ann.weapon() != Greatsword || ann.numbers().damage != 50 {
+	if check("in hand", 1); ann.weapon() != Greatsword {
 		t.Errorf("ann strikes with a %s", ann.weapon().ID)
 	}
 	room.act(ann, types.Action{Type: "drop", Target: id})

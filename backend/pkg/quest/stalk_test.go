@@ -461,7 +461,7 @@ func TestHunter_Struck_Dies(t *testing.T) {
 	room, hunter, hero := hunted(t, empty(60, 50), place{600, 500}, place{560, 500}, "")
 	hunter.kind.SpeedPxPerSec = 0
 	var events []*game_objects.GameEvent
-	for want := Hunter.MaxHealth - Sword.Primary.Damage; want >= 0; want -= Sword.Primary.Damage {
+	for want := Hunter.MaxHealth - Sword.Damage.Min; want >= 0; want -= Sword.Damage.Min {
 		events = append(events, room.attack(hero, hunter)...)
 		if hunter.health != want {
 			t.Fatalf("a blow leaves %d health, want %d", hunter.health, want)

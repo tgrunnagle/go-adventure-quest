@@ -24,15 +24,19 @@ hero holds is its **inventory**, which has no limit.
 An **attack set** is a named set of attacks by their slots. There is one slot, `primary`, which the press of
 an attack starts. It also decides which [active skills](progression.md#active-skills) work with a weapon: those attacks are in `progression.json`. An attack there has the numbers of its [mechanic](quest.md#attack-mechanics), as in
 `kinds.json`, but neither a damage nor the distances of the script (`startPx`, `keepAwayPx`). A weapon names
-its attack set and has the damage, and the [stamina](defence.md#stamina) that each attack costs. The [attributes](progression.md#attributes)
+its attack set and has the range of its damage, and the [stamina](defence.md#stamina) that each attack costs. The [attributes](progression.md#attributes)
 and the [skills](progression.md#skills) of a hero add to the damage.
+
+**The damage** is a range, `{"min": 22, "max": 28}`. Each attack draws one whole number from it as its wind-up begins, each as likely as the others, from the random source of the
+[room](rooms.md) (`Actor.drawDamage()`, `Room.Intn()`). All whom a sweep hits, and all bolts of a Volley, get that one number, and nothing changes it after that. The percentages of the attributes and
+skills, also of an active skill, count for the drawn number, and the product is rounded once. A press that cannot begin draws nothing, nor does a roll, Challenge or a spell. Enemies have one fixed damage.
 
 | Weapon | ID | Cell | Attack set | Damage | Stamina | Wind-up, recovery | Reaches |
 |---|---|---|---|---|---|---|---|
-| Sword | `sword` | none | `melee`: a sweep | 25 | 15 | 140 ms, 260 ms | 34 px from the hero's edge, 1.05 rad to each side |
-| Longsword | `longsword` | `L` | `melee` | 35 | 26 | 240 ms, 460 ms | 46 px, 1.05 rad |
-| Greatsword | `greatsword` | none | `melee` | 50 | 38 | 350 ms, 650 ms | 60 px, 1.3 rad |
-| Bow | `bow` | `W` | `ranged`: a shot | 15 | 12 | 250 ms, 350 ms | a bolt of 5 px radius, 420 px/s, for 360 px |
+| Sword | `sword` | none | `melee`: a sweep | 22–28 | 15 | 140 ms, 260 ms | 34 px from the hero's edge, 1.05 rad to each side |
+| Longsword | `longsword` | `L` | `melee` | 34–56 | 26 | 240 ms, 460 ms | 46 px, 1.05 rad |
+| Greatsword | `greatsword` | none | `melee` | 50–90 | 38 | 350 ms, 650 ms | 60 px, 1.3 rad |
+| Bow | `bow` | `W` | `ranged`: a shot | 12–18 | 12 | 250 ms, 350 ms | a bolt of 5 px radius, 420 px/s, for 360 px |
 
 **Numbers of its own.** A weapon can have a `primary` with the numbers that it has in place of those of the attack of its set, as the
 longsword and the greatsword do. What it leaves out is that of the set. `parseItems()` refuses one with another mechanic than the set, with a number that the
@@ -45,7 +49,7 @@ with the weapon, such as `sword:140:260,sword+bash:300:400:4000` (`Actor.timesTe
 
 `defaultWeapon` names the weapon of a hero without an item. It is no item: it has no cell, and nobody can
 drop it. The greatsword has no cell either, as only a [boss](boss.md#what-it-leaves) leaves one. The file is embedded in the binary. `parseItems()` refuses a weapon without a known attack set, an
-attack set without `primary`, a number that is missing or that its mechanic does not use, and a cell that
+attack set without `primary`, a least damage under 1 or a most under the least, a number that is missing or that its mechanic does not use, and a cell that
 means something else, and a weapon without one that no boss leaves. The error names the entry.
 
 **A new weapon** with a known attack set needs an entry, with a `primary` if it is faster, slower, longer or wider, its cell in a layout, a look in

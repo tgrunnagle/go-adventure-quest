@@ -201,7 +201,7 @@ func TestBolt_EndsAtHeroWallOrRange(t *testing.T) {
 		room.put(hero, 400, 410)
 		room.put(skeleton, 400+tt.ahead, 410+tt.aside)
 		hero.dir = 0
-		bow := itemWeapon("bow").Primary
+		bow := *attackOf(Bow)
 		room.apply(room.rules.loose(hero, &bow)[0])
 		hits := ofType(room.run(time.Second), EventActorHit)
 		if (len(hits) == 1) != tt.want || (skeleton.health < Skeleton.MaxHealth) != tt.want || len(room.bolts()) != 0 {

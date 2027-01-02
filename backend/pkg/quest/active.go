@@ -213,6 +213,9 @@ func (p *progression) checkActivePerPoint() error {
 // skillUse is one use of an active skill.
 type skillUse struct {
 	attack Attack
+	// damagePercent is the damage in percent of what the weapon draws, as the attack does not have it. It is 0 for a spell, whose
+	// damage is in the attack, and for a skill that harms nobody
+	damagePercent int
 	// cost is what it costs: mana for a spell, and else stamina
 	cost     float64
 	cooldown time.Duration
@@ -247,7 +250,7 @@ func (active *Active) worksWith(weapon *Weapon) bool {
 func (a *Actor) use(skill int, weapon *Weapon) skillUse {
 	active, points := levels.skills[skill].Active, a.spent[levels.attributeOf[skill]]
 	attack := active.attack(levels.skills[skill].ID)
-	cost := active.Stamina
+	cost, damagePercent := active.Stamina, 0
 	if active.isSpell() {
 		cost = active.Mana
 		damage := active.Damage + (a.ranks[skill]-1)*active.DamagePerRank
@@ -266,8 +269,7 @@ func (a *Actor) use(skill int, weapon *Weapon) skillUse {
 		if synergy := active.Synergy; synergy != nil {
 			percent += a.ranks[levels.skill(synergy.Skill)] * synergy.DamagePercentPerRank
 		}
-		// Rounded once, as in percentOf
-		attack.Damage = (weapon.Primary.Damage*a.numbers().damagePercent*percent + 5000) / 10000
+		damagePercent = percent
 	}
 	if attack.Slow > 0 {
 		for i, rank := range a.ranks {
@@ -283,9 +285,10 @@ func (a *Actor) use(skill int, weapon *Weapon) skillUse {
 	attack.TauntRadiusPx += float64(points) * active.PerPoint.TauntRadiusPx
 	lessBy := func(percent float64) float64 { return (100 - float64(points)*percent) / 100 }
 	return skillUse{
-		attack:   attack,
-		cost:     float64(cost) * lessBy(levels.ActivePerPoint.CostPercent),
-		cooldown: time.Duration(math.Round(float64(millis(active.CooldownMs)) * lessBy(levels.ActivePerPoint.CooldownPercent))),
+		attack:        attack,
+		damagePercent: damagePercent,
+		cost:          float64(cost) * lessBy(levels.ActivePerPoint.CostPercent),
+		cooldown:      time.Duration(math.Round(float64(millis(active.CooldownMs)) * lessBy(levels.ActivePerPoint.CooldownPercent))),
 	}
 }
 

@@ -15,16 +15,32 @@ import (
 	"go-ws-server/pkg/engine/types"
 )
 
+// skillRange is the damage of a skill with a weapon, at several ranks and points.
+type skillRange struct {
+	id   string
+	want [4]DamageRange
+}
+
 // activeSkills are the four, each with its weapon and the attribute of its tree.
 var activeSkills = []struct {
 	id, attribute, first, passive string
 	weapon                        *Weapon
 	windup, recovery              time.Duration
+	// ranges are what it does with the weapons of the data file, in the columns of TestActiveSkills_Numbers
+	ranges []skillRange
 }{
-	{"bash", "str", "", "edge", Sword, 300 * ms, 400 * ms},
-	{"whirl", "str", "bash", "edge", Sword, 220 * ms, 380 * ms},
-	{"heavy", "dex", "", "flight", Bow, 500 * ms, 400 * ms},
-	{"volley", "dex", "heavy", "flight", Bow, 300 * ms, 400 * ms},
+	{"bash", "str", "", "edge", Sword, 300 * ms, 400 * ms, []skillRange{
+		{"sword", [4]DamageRange{{33, 42}, {36, 46}, {55, 70}, {108, 138}}},
+		{"longsword", [4]DamageRange{{51, 84}, {56, 92}, {85, 140}, {167, 276}}},
+		{"greatsword", [4]DamageRange{{75, 135}, {83, 149}, {125, 225}, {246, 443}}},
+	}},
+	{"whirl", "str", "bash", "edge", Sword, 220 * ms, 380 * ms, []skillRange{
+		{"sword", [4]DamageRange{{25, 32}, {28, 35}, {39, 49}, {85, 108}}},
+		{"longsword", [4]DamageRange{{39, 64}, {43, 71}, {60, 98}, {131, 215}}},
+		{"greatsword", [4]DamageRange{{58, 104}, {63, 114}, {88, 158}, {192, 346}}},
+	}},
+	{"heavy", "dex", "", "flight", Bow, 500 * ms, 400 * ms, []skillRange{{"bow", [4]DamageRange{{24, 36}, {26, 40}, {38, 58}, {76, 113}}}}},
+	{"volley", "dex", "heavy", "flight", Bow, 300 * ms, 400 * ms, []skillRange{{"bow", [4]DamageRange{{9, 13}, {10, 14}, {14, 20}, {30, 44}}}}},
 }
 
 // use sends one press of an active skill.
@@ -36,6 +52,9 @@ func (r *testRoom) use(hero *Actor, skill string) {
 func setRanks(hero *Actor, ranks map[string]int) {
 	hero.ranks = make([]int, len(levels.skills))
 	for id, rank := range ranks {
+		if id == "" {
+			continue // The first skill of a tree has none before it
+		}
 		hero.ranks[levels.skill(id)] = rank
 	}
 }
@@ -131,6 +150,21 @@ func TestActiveSkills_Numbers(t *testing.T) {
 			_, hero, _ := uses(skill.id, skill.attribute, skill.first, skill.passive, skill.weapon, column.points, column.rank, column.first, column.passive)
 			if got, want := hero.attack().Damage, damages[skill.id][i]; got != want {
 				t.Errorf("%s, column %d: %d damage, want %d", skill.id, i+1, got, want)
+			}
+		}
+		for i, column := range columns {
+			for _, weapon := range skill.ranges {
+				for want, draw := range map[int]func(int) int{weapon.want[i].Min: drawsLeast, weapon.want[i].Max: drawsMost} {
+					room, hero := aloneAt(t, 20)
+					room.arm(hero, realWeapons[weapon.id])
+					room.raise(hero, skill.attribute, column.points)
+					setRanks(hero, map[string]int{skill.first: column.first, skill.id: column.rank, skill.passive: column.passive})
+					hero.intn = draw
+					room.use(hero, skill.id)
+					if room.run(tick); hero.attack().Damage != want {
+						t.Errorf("%s with a %s, column %d: %d damage, want %d", skill.id, weapon.id, i+1, hero.attack().Damage, want)
+					}
+				}
 			}
 		}
 		for i, spent := range points {

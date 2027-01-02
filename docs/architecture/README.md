@@ -224,8 +224,10 @@ Each term links to the section that defines it.
   ([the correction](frontend/prediction.md#the-correction)).
 - **Item**: something of the quest that lies on the ground or that one hero holds; for now each is a
   weapon ([items](backend/items.md#items)).
-- **Weapon**: what a hero fights with: the sword, or an item that it has equipped. It has a damage, an
+- **Weapon**: what a hero fights with: the sword, or an item that it has equipped. It has a damage range, an
   attack set, and maybe numbers of its own in place of those of the set ([weapons and attack sets](backend/items.md#weapons-and-attack-sets)).
+- **Damage range**: the least and the most damage of a weapon, from which each attack draws one number as its wind-up begins
+  ([weapons and attack sets](backend/items.md#weapons-and-attack-sets)).
 - **Attack set**: the attacks that weapons of a sort have in common, by their slots: `melee` or `ranged`. A weapon can replace their numbers
   ([weapons and attack sets](backend/items.md#weapons-and-attack-sets)).
 - **Inventory**: all the items that a hero holds, and the window that shows them

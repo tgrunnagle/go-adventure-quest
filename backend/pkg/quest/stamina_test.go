@@ -147,7 +147,7 @@ func TestStamina_LastBitBuysOneMove(t *testing.T) {
 	for _, tt := range []struct {
 		stamina float64
 		want    int
-	}{{1, Sword.Primary.Damage}, {0, 0}} {
+	}{{1, Sword.Damage.Min}, {0, 0}} {
 		room, hero := field(t, empty(60, 40), "E")
 		enemy := room.enemy(0)
 		enemy.kind.SpeedPxPerSec, enemy.kind.Attack.Damage = 0, 0
