@@ -1,7 +1,7 @@
 # Stamina, the dodge roll and the guard
 
 > **Covers**: The stamina of heroes and what costs some, the roll, its i-frames, the guard of heroes and of
-> shieldbearers, its break and the parry, the stagger, when and in which order attacks settle whether they hurt a hero, seen time and the hold, one thing at a time,
+> shieldbearers and of Mother Osk, its break and the parry, the stagger, when and in which order attacks settle whether they hurt a hero, seen time and the hold, one thing at a time,
 > the actions `dodge` and `guard`, the state keys `st`, `mst` and `act`, the event `actor_defended`.
 >
 > **Code**: [`stamina.go`](../../../backend/pkg/quest/stamina.go), [`roll.go`](../../../backend/pkg/quest/roll.go),
@@ -11,7 +11,7 @@
 > **Related**: [The quest](quest.md), [Items](items.md), [WebSocket protocol](websocket.md),
 > [Game engine of the client](../frontend/engine.md), [Game objects of the client](../frontend/objects.md)
 
-Heroes have stamina, a roll and a guard, and of the enemies the [shieldbearer](#the-guard-of-an-enemy) has stamina
+Heroes have stamina, a roll and a guard, and of the enemies the [shieldbearer and Mother Osk](#the-guard-of-an-enemy) have stamina
 and a guard. No enemy pays for its attacks, and the script of an enemy does not
 look at the guard of a hero, only a hunter aims for how slowly the hero walks. `parseKinds()` refuses a hero without one of the three, a
 `roll` in the entry of an enemy, and only one of `stamina` and `guard` there.
@@ -34,7 +34,7 @@ These are the numbers of a hero:
   more than is left takes what there is, and is as good as any other (`spend()`).
 - It is paid as the wind-up or the roll begins, or the blow is blocked. Only that starts the pause of 800 ms again;
   walking does not.
-- **Under the guard** none comes back, unless the kind has `underGuard` in its `stamina`, as the shieldbearer. The time still counts for the pause, so once the guard is down stamina comes
+- **Under the guard** none comes back, unless the kind has `underGuard` in its `stamina`, as the shieldbearer and Mother Osk. The time still counts for the pause, so once the guard is down stamina comes
   back at once, or after what is left of the pause (`lowerGuard()`).
 - The actor keeps what it had left when it last spent some or raised its guard, and `stamina()` works out what it has now. So
   nothing adds up over the ticks, and uneven ticks give the same.
@@ -269,9 +269,9 @@ let go of the button or pressed it.
 
 | Key | Meaning |
 |-----|---------|
-| `st` | Heroes and shieldbearers: its stamina, a whole number, rounded up: 0 means that neither an attack nor a roll of a hero can start |
-| `mst` | Heroes and shieldbearers: its full stamina |
-| `act` | What an actor does besides attacks: `roll` or `recover` (the parts of a roll), `guard` while its guard is up, `stagger`, or empty. An enemy has only `stagger` or empty, and a shieldbearer also `guard` |
+| `st` | Heroes, shieldbearers and Mother Osk: its stamina, a whole number, rounded up: 0 means that neither an attack nor a roll of a hero can start |
+| `mst` | Heroes, shieldbearers and Mother Osk: its full stamina |
+| `act` | What an actor does besides attacks: `roll` or `recover` (the parts of a roll), `guard` while its guard is up, `stagger`, or empty. An enemy has only `stagger` or empty, and a shieldbearer and Mother Osk also `guard` |
 
 [bot2](../bot/quest-training.md#observation) leaves them out of what an enemy observes.
 
