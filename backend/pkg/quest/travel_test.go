@@ -2,6 +2,7 @@ package quest
 
 import (
 	"math"
+	"strings"
 	"testing"
 	"time"
 
@@ -82,8 +83,8 @@ func TestTravel_KeepsWhatItHas(t *testing.T) {
 			if left := now.cooldownsLeft()[levels.skill("bash")]; left <= time.Minute-time.Second || left > time.Minute {
 				t.Errorf("%v of the cooldown is left, want nearly a minute", left)
 			}
-			if tt.to == homeFire && now.guardUp {
-				t.Error("the guard is still up in the other zone")
+			if now.guardUp {
+				t.Error("the guard is still up")
 			}
 			// It does not go through the passage that is on the straight way
 			for range 5 {
@@ -102,6 +103,52 @@ func TestTravel_KeepsWhatItHas(t *testing.T) {
 				t.Errorf("after its death the hero is dead: %v, at (%v, %v), want alive at the fire that it travelled to", now.dead, now.x, now.y)
 			}
 		})
+	}
+}
+
+// A hero that travels within its zone ends its conversation, and does first what its player wanted with an item in the same
+// tick: what it drops stays at the fire that it leaves.
+func TestTravel_EndsWhatItDoes(t *testing.T) {
+	t.Parallel()
+	room := travelRoom(t, false, nil)
+	entries, err := parseNPCs([]byte(strings.ReplaceAll(guideNPC, `"cell": {"x": 20, "y": 20}`, `"cell": {"x": 9, "y": 12}`)), room.gameMap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	room.rules.placeNPCs(entries)
+	hero := room.traveller("ann")
+	room.talk(hero, guideID)
+	room.run(tick)
+	if hero.GetState()[StateTalk] == "" {
+		t.Fatal("the hero has no conversation")
+	}
+	bow := room.lay("bow", Bow, hero.x, hero.y)
+	room.pickup(hero)
+	if room.run(tick); bow.holder != hero {
+		t.Fatal("the hero does not hold the bow")
+	}
+	room.drop(hero, "bow")
+	room.travel(hero, eastFire)
+	room.run(tick)
+	if hero.distanceTo(eastX, fireY) > SpawnSpacingPx+1 || hero.GetState()[StateTalk] != "" {
+		t.Errorf("the hero is at x = %v with the conversation %v, want none beside the east fire", hero.x, hero.GetState()[StateTalk])
+	}
+	itemIs(t, "dropped before the travel", bow, westX-CheckpointTouchPx, fireY, "")
+}
+
+// A hero can travel on from every place where heroes arrive at a fire, whichever of them are taken.
+func TestTravel_FromEveryArrival(t *testing.T) {
+	t.Parallel()
+	room := travelRoom(t, false, nil)
+	// The cell of the camp of the Vale, at which the distance of a diagonal place is rounded up
+	checkpoint := newCheckpoint("test", "camp", 170, 170)
+	hero := room.join("ann")
+	for i := range 8 {
+		angle := float64(i) * math.Pi / 4
+		room.put(hero, checkpoint.x+SpawnSpacingPx*math.Cos(angle), checkpoint.y+SpawnSpacingPx*math.Sin(angle))
+		if !hero.isBeside(checkpoint) {
+			t.Errorf("at the angle %d/4 pi the hero is not beside the fire, but %v px from it", i, hero.distanceTo(checkpoint.x, checkpoint.y))
+		}
 	}
 }
 

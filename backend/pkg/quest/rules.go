@@ -596,7 +596,7 @@ func (r *rules) touchCheckpoint(hero *Actor) {
 	}
 	touched := hero.checkpoint
 	for _, checkpoint := range r.checkpoints {
-		if hero.distanceTo(checkpoint.x, checkpoint.y) <= CheckpointTouchPx {
+		if hero.isBeside(checkpoint) {
 			touched = checkpoint
 			hero.touchFire(fireOf(checkpoint))
 		}

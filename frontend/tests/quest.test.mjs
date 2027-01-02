@@ -1196,6 +1196,10 @@ test('a player sees "T to travel" beside a fire once its hero has touched anothe
     assert.ok(isShown(hero('ann', both), fire('camp', 1000, 700)));
     assert.ok(isShown(hero('ann', both), fire('camp', 1000, 736)));
     assert.ok(!isShown(hero('ann', both), fire('camp', 1000, 737)), '37 px away');
+    for (let i = 0; i < 8; i++) {
+        const [x, y] = [170 + 36 * Math.cos(i * Math.PI / 4), 170 + 36 * Math.sin(i * Math.PI / 4)];
+        assert.ok(isShown(hero('ann', { ...both, x, y }), fire('camp', 170, 170)), `where a hero arrives, at ${i}/4 pi`);
+    }
     assert.ok(!isShown(hero('ann', { fires: 'camp', cp: 'camp' }), fire('camp', 1000, 700)), 'the only one');
     assert.ok(!isShown(hero('ann', { fires: '' }), fire('camp', 1000, 700)), 'none yet');
     assert.ok(!isShown(hero('ann', { ...both, dead: true }), fire('camp', 1000, 700)), 'a dead hero');

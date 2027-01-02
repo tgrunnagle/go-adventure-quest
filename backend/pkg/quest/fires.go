@@ -18,6 +18,13 @@ func fireOf(c *Checkpoint) fire {
 	return fire{zone: c.zone, id: c.GetID()}
 }
 
+// isBeside reports whether a hero is near enough to a checkpoint to touch it and to travel from it. That is as far away as
+// heroes come to life there (SpawnSpacingPx), so it leaves room for how such a place is rounded.
+func (a *Actor) isBeside(c *Checkpoint) bool {
+	const roundingPx = 1e-6
+	return a.distanceTo(c.x, c.y) <= CheckpointTouchPx+roundingPx
+}
+
 // touchFire notes that a hero has touched a fire, which it then keeps.
 func (a *Actor) touchFire(touched fire) {
 	if !slices.Contains(a.fires, touched) {

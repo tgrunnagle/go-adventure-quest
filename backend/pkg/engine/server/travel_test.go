@@ -113,11 +113,13 @@ func TestTravel_Together(t *testing.T) {
 			mark := &worldMark{revision: revision, arrivals: w.arrivalCount()}
 			isClosed := false
 			runConcurrently(2, func(i int) {
-				if i == 0 {
-					// At another moment of the tick each time
+				// One of the two begins later, by another time in each round
+				if i == round%2 {
 					for range round * 20 {
 						runtime.Gosched()
 					}
+				}
+				if i == 0 {
 					isClosed = w.close(mark)
 					return
 				}
@@ -135,10 +137,13 @@ func TestTravel_Together(t *testing.T) {
 				t.Fatalf("after the world has closed the hero is in %v, want one zone", got)
 			}
 			closedIn[got[0]]++
-			if zone := (quest.Quest{}).HeroZone(w.state.Heroes[engine.Owner{Username: "BEN"}]); zone != "yard" && zone != "field" {
-				t.Errorf("the hero is saved in the zone %q", zone)
+			// One that the room has not let go is in the yard, and may be saved with the fire that it chose already
+			if saved := (quest.Quest{}).HeroZone(w.state.Heroes[engine.Owner{Username: "BEN"}]); saved != "field" && saved != got[0] {
+				t.Errorf("the hero is saved in the zone %q, and is in %v", saved, got)
 			}
 		}
-		t.Logf("the world stayed open %d times, and closed with the hero in %v", stayed, closedIn)
+		if closedIn["yard"] == 0 || closedIn["field"] == 0 {
+			t.Errorf("the world stayed open %d times, and closed with the hero in %v, want it to close at both moments", stayed, closedIn)
+		}
 	})
 }

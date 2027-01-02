@@ -42,7 +42,6 @@ func (r *rules) beginTravel(hero *Actor) {
 	}
 	hero.stop()
 	hero.endTalk()
-	hero.itemAction = nil
 	hero.x, hero.y = r.spawnPlace(hero)
 	hero.dx, hero.dy = 0, 0
 	// The way there counts as none, or it would go through the passages in between
@@ -58,7 +57,7 @@ func (r *rules) canTravel(hero *Actor, to string) bool {
 	}
 	isBeside := false
 	for _, checkpoint := range r.checkpoints {
-		if hero.distanceTo(checkpoint.x, checkpoint.y) <= CheckpointTouchPx {
+		if hero.isBeside(checkpoint) {
 			if checkpoint.GetID() == to {
 				return false
 			}
