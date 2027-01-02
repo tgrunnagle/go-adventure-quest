@@ -21,13 +21,15 @@ const (
 	// before them would forget. It went up to 11 with mana, though no field is new: a server from before it does not know
 	// Intelligence and the spells, and would free all points of a hero that has some on them. And it went up to 12 with Frost
 	// and Lightning, again without a new field: a server from before them would free all ranks of a hero that has learned one
-	// of their skills. It went up to 13 with the fires that heroes have touched, which one from before them would forget.
-	savedVersion = 13
-	// frostVersion is from before those fires: each hero has its checkpoint as the only one. manaVersion is from before Frost
-	// and Lightning either. slotsVersion has no Intelligence and no spells either. bossesVersion has no slots either.
-	// activesVersion has no bosses either. gatesVersion is from before there were active skills either. skillsVersion has no gates either,
-	// attributesVersion no skills either, experienceVersion no attributes either, and zonesVersion, the first with zones,
-	// no experience either. All else is as in savedVersion
+	// of their skills. It went up to 13 with the fires that heroes have touched, which one from before them would forget, and
+	// to 14 with the facts, which one from before them would forget, and give their rewards again.
+	savedVersion = 14
+	// firesVersion has no facts. frostVersion is from before heroes kept their fires either: each hero has its checkpoint as
+	// the only one. manaVersion is from before Frost and Lightning either. slotsVersion has no Intelligence and no spells
+	// either. bossesVersion has no slots either. activesVersion has no bosses either. gatesVersion is from before there were
+	// active skills either. skillsVersion has no gates either, attributesVersion no skills either, experienceVersion no
+	// attributes either, and zonesVersion, the first with zones, no experience either. All else is as in savedVersion
+	firesVersion      = 13
 	frostVersion      = 12
 	manaVersion       = 11
 	slotsVersion      = 10
@@ -62,7 +64,7 @@ type savedItem struct {
 }
 
 // savedHero is what outlasts a hero: its checkpoint, the fires that it has touched, its experience, its attributes, its
-// skills, its slots and what it holds.
+// skills, its slots, its facts and what it holds.
 type savedHero struct {
 	Version int `json:"version"`
 	// Username is the one that the player of an account had last. A hero without an account has its username as its key
@@ -80,7 +82,9 @@ type savedHero struct {
 	// Skills are the ranks that it has learned
 	Skills savedPoints `json:"skills,omitempty"`
 	// Slots are the IDs of the active skills in its slots, also of one that it has no rank of, or empty for an empty slot
-	Slots []string   `json:"slots,omitempty"`
+	Slots []string `json:"slots,omitempty"`
+	// Facts are the IDs of what it remembers of conversations. One that no file has any more stays, and does nothing
+	Facts []string   `json:"facts,omitempty"`
 	Items []heldItem `json:"items,omitempty"`
 	// Equipped is the ID of one of the items, or empty
 	Equipped string `json:"equipped,omitempty"`
@@ -245,7 +249,7 @@ func savedName(hero *Actor) string {
 // saveHero returns what a hero has, or nil if that is nothing.
 func (r *rules) saveHero(hero *Actor) (json.RawMessage, error) {
 	saved := savedHero{Version: savedVersion, Username: savedName(hero), XP: hero.xp,
-		Attributes: savePoints(hero.spent, attributeAt), Skills: savePoints(hero.ranks, skillAt), Slots: hero.slots.savedSlots()}
+		Attributes: savePoints(hero.spent, attributeAt), Skills: savePoints(hero.ranks, skillAt), Slots: hero.slots.savedSlots(), Facts: hero.facts}
 	if hero.checkpoint != nil {
 		saved.Zone, saved.Checkpoint = string(hero.checkpoint.zone), hero.checkpoint.GetID()
 	}
@@ -257,7 +261,7 @@ func (r *rules) saveHero(hero *Actor) (json.RawMessage, error) {
 			saved.Items = append(saved.Items, heldItem{ID: item.GetID(), Kind: item.weapon.ID})
 		}
 	}
-	if saved.Checkpoint == "" && saved.XP == 0 && len(saved.Items) == 0 {
+	if saved.Checkpoint == "" && saved.XP == 0 && len(saved.Items) == 0 && len(saved.Facts) == 0 {
 		return nil, nil
 	}
 	if hero.equipped != nil {
@@ -350,7 +354,7 @@ func checkKind(kind string) error {
 }
 
 // readVersions are those of a savedZone or savedHero that can be read.
-var readVersions = []int{zonesVersion, experienceVersion, attributesVersion, skillsVersion, gatesVersion, activesVersion, bossesVersion, slotsVersion, manaVersion, frostVersion, savedVersion}
+var readVersions = []int{zonesVersion, experienceVersion, attributesVersion, skillsVersion, gatesVersion, activesVersion, bossesVersion, slotsVersion, manaVersion, frostVersion, firesVersion, savedVersion}
 
 var errUnreadable = errors.New("its items cannot be read")
 

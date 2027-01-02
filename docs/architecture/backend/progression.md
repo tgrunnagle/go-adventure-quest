@@ -1,6 +1,6 @@
 # Experience, levels, attributes and skills of heroes
 
-> **Covers**: The experience that a kill gives, who gets it, how it gives levels, the attributes
+> **Covers**: The experience that a kill or a conversation gives, who gets it, how it gives levels, the attributes
 > and the skill trees of a hero, its active skills with their cooldowns and slots, Challenge, the actions that move its points and use its skills, the data file,
 > what happens to all of it on death, leaving and reset, state keys.
 >
@@ -15,8 +15,9 @@
 > **Related**: [Mana and spells](spells.md), [The quest](quest.md), [Items](items.md), [Worlds](worlds.md), [Zones](zones.md), [Game
 > objects of the client](../frontend/objects.md), [Effects and sounds](../frontend/effects.md)
 
-A hero gets **experience** for the enemies that die in its zone, and with enough of it a new **level**. A hero begins at level 1
-without experience. A new level does not heal. It gives points, with which the player raises the [attributes](#attributes) of its hero and learns [skills](#skills).
+A hero gets **experience** for the enemies that die in its zone and as the [reward](npcs.md#rewards) of a conversation, and with
+enough of it a new **level**. A hero begins at level 1 without experience. A new level does not heal. It gives points, with which the
+player raises the [attributes](#attributes) of its hero and learns [skills](#skills).
 
 | File | Has |
 |------|-----|
@@ -250,6 +251,9 @@ When an enemy dies, `bury()` gives each hero of its [zone](zones.md) all of this
 - **A dead hero** gets it only if it harmed the enemy in this life of the enemy. One that dies in the same tick counts as dead.
 - **A hero that left**, or that is in another zone, gets none.
 - **A [boss](boss.md#what-it-leaves)** gives it only the first time that it dies in a world.
+
+A choice in a [conversation](npcs.md#rewards) can give experience too, only to the hero that makes it, and once. Each
+[reward](npcs.md#rewards) has its own amount: for now 20 or 150. 150 is as much as three skeletons give. `gain()` adds both kinds.
 
 The kill itself still counts only for those who [harmed the enemy](quest.md#actors). All enemies of the Vale give 930 together.
 `parseKinds()` refuses an enemy without `xp`, or with none to give, and a hero with it.

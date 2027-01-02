@@ -52,7 +52,8 @@ time on the room's sim clock since the tick before:
 2. Every other actor chooses where it goes (a hero by its held keys, an enemy by its script or
    its [inputs](enemies.md#controlled-enemies)), takes its attack or [roll](defence.md#the-roll) further and walks, or charges. A
    hero that does neither, and is not staggered, does what it wants with an [item](items.md#actions) before its next attack or roll
-   begins. After its walk its [conversation](npcs.md#the-actions) begins or ends, and it may [travel](zones.md#travel) to another fire.
+   begins. After its walk its [conversation](npcs.md#the-actions) begins, goes on by the choice that
+   its player made, with the fact and the reward of that, or ends, and it may [travel](zones.md#travel) to another fire.
    Then the [gates](zones.md#gates) open to whose levers a hero has come, and the [searches](enemies.md#path-finding) of this tick are done.
 3. The bolts fly and the blows that are due fall, in the [order](defence.md#when-an-attack-settles) of their
    attackers. Nobody dies before all have, so two actors can kill each other. Before them settle the blows on heroes
@@ -110,7 +111,7 @@ client](../frontend/objects.md#individual-game-objects), but no rule.
   enemy but a [boss](boss.md#what-it-leaves) returns to its home, a hero to its checkpoint, both with full health, stamina and mana, which for a hero follow from its [attributes](progression.md#attributes) and [skills](progression.md#skills).
 - **Checkpoints.** A hero that comes within 36 px of a checkpoint returns there from then on. Until it
   has touched one it returns to the start of the map, in a world of several [zones](zones.md) to that of the first. Several heroes at one place stand around it.
-- **Leaving.** A player that leaves keeps its checkpoint, its [fires](zones.md#travel), its items, its [experience, its attributes and its skills](progression.md) for its account or username
+- **Leaving.** A player that leaves keeps its checkpoint, its [fires](zones.md#travel), its items, its [experience, its attributes and its skills](progression.md), and its [facts](npcs.md#facts-and-conditions) for its account or username
   ([items](items.md#death-leaving-and-reset)). Its statistics go.
 
 ## Attack mechanics

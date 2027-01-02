@@ -91,6 +91,9 @@ export const FRAMES = {
     maren: { sheet: 'quest', x: 288, y: 360, w: 32, h: 36 },
     tobb: { sheet: 'quest', x: 324, y: 360, w: 32, h: 36 },
     hangedMan: { sheet: 'quest', x: 360, y: 360, w: 56, h: 72 },
+    ilse: { sheet: 'quest', x: 420, y: 360, w: 32, h: 36 },
+    peddler: { sheet: 'quest', x: 456, y: 360, w: 32, h: 40 },
+    cart: { sheet: 'quest', x: 420, y: 404, w: 64, h: 36 },
     // and the fire of a checkpoint: out, and lit in two frames
     fireOut: { sheet: 'quest', x: 320, y: 60, w: 28, h: 32 },
     fireLit0: { sheet: 'quest', x: 348, y: 60, w: 28, h: 32 },

@@ -73,6 +73,12 @@ type Actor struct {
 	// in the next tick (see npcs.go)
 	talk    *conversation
 	talksTo string
+	// answered is the ID of the choice that it has made since the last tick, or "", and leavesTalk whether it has left the
+	// conversation since
+	answered   string
+	leavesTalk bool
+	// facts are the IDs of what a hero remembers of conversations, in the order in which it got them
+	facts []string
 	// goal is where the main quest leads a hero next, or "" in a training room
 	goal string
 	// intn draws a number in [0, n) from the random source of the room, for a hero (engine.Room.Intn)

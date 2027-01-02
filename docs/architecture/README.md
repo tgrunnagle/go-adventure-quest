@@ -47,7 +47,7 @@ follows a script that finds its way around walls (`backend/pkg/quest/raid.go`, `
   guard break, parry and stagger, when an attack settles whether it hurts a hero, and what counts on a slow connection
 - [Items of the quest](backend/items.md): weapons and attack sets, items on the ground and held, picking
   up, equipping and dropping
-- [NPCs and conversations](backend/npcs.md): who talks on the maps, the files with their lines, when a conversation begins and ends
+- [NPCs and conversations](backend/npcs.md): who talks on the maps, the files with their lines, the facts that heroes keep, conditions, rewards, when a conversation begins and ends
 - [Experience, levels, attributes and skills](backend/progression.md): what a kill gives, who gets it, the levels, what their points give
 - [Mana and spells](backend/spells.md): what a spell costs, those of Fire, Frost and Lightning, slows, the chain, explosions
 - [Control of enemies in live games](backend/enemy-control.md): the Bot Service's enemy controller, its token
@@ -143,7 +143,7 @@ module's `initGame()`.
 | Change the levels, attributes or skills of heroes, or what a kill gives | [backend/progression.md](backend/progression.md), [frontend/react-app.md](frontend/react-app.md#hero-window) | `backend/pkg/quest/progression.json`, `progression.go`, `attributes.go`, `skills.go`, `actor.go` (`Actor.numbers()`), `kinds.json`; `frontend/public/Progression.js`, `frontend/src/components/HeroWindow.js` |
 | Change what an active skill or a spell does, mana, or a skill's cooldown, slots, look or sound | [backend/progression.md](backend/progression.md#active-skills), [backend/spells.md](backend/spells.md), [frontend/input.md](frontend/input.md), [frontend/objects.md](frontend/objects.md#individual-game-objects) | `backend/pkg/quest/progression.json`, `active.go`, `mana.go`, `slow.go`, `chain.go`, `bolt.go` (`explode()`), `challenge.go`, `hotbar.go`, `rules.go`; `frontend/public/Progression.js`, `GameModule.js` (`useSlot()`, `assignSlot()`), `Prediction.js`, `Weapons.js` (`SKILL_LOOKS`), `ExplosionEffects.js`, `NovaEffects.js`, `ChainEffects.js`, `Sounds.js` |
 | Change the weapons of heroes, or what they do with items | [backend/items.md](backend/items.md), [frontend/react-app.md](frontend/react-app.md#inventory-window) | `backend/pkg/quest/items.json`, `weapons.go`, `item.go`, and its copy `bot2/src/bot/game/quest/items.json`; `frontend/public/Weapons.js` |
-| Add an NPC or change what one says | [backend/npcs.md](backend/npcs.md), [frontend/talk-window.md](frontend/talk-window.md) | `backend/pkg/quest/npcs/`, `npcs.go`; `frontend/public/Talk.js`, `frontend/public/game_objects/NpcGameObject.js`, `frontend/src/components/TalkWindow.js` |
+| Add an NPC, a fact or a reward, or change what one says | [backend/npcs.md](backend/npcs.md), [frontend/talk-window.md](frontend/talk-window.md) | `backend/pkg/quest/npcs/`, `npcs.go`; `frontend/public/Talk.js`, `frontend/public/game_objects/NpcGameObject.js`, `frontend/src/components/TalkWindow.js` |
 | Change how heroes travel between fires, or name a fire | [backend/zones.md](backend/zones.md#travel), [backend/maps.md](backend/maps.md#fires), [frontend/travel-window.md](frontend/travel-window.md) | `backend/pkg/quest/travel.go`, `fires.go`, `maps/*.json`; `frontend/public/Travel.js`, `frontend/src/components/TravelWindow.js` |
 | Change the zone map | [frontend/react-app.md](frontend/react-app.md#zone-map) | `frontend/public/ZoneMap.js`, `backend/pkg/engine/server/party.go` |
 | Change blocks | [backend/blocks.md](backend/blocks.md) | `backend/pkg/engine/game_objects/block_game_object.go` |
@@ -284,9 +284,14 @@ Each term links to the section that defines it.
   ([actors](backend/quest.md#actors)).
 - **Travel**: the way of a hero from one fire to another that it has touched, at once and from zone to zone
   ([travel](backend/zones.md#travel), [travel window](frontend/travel-window.md)).
-- **NPC**: somebody on a map who talks with heroes and has no part in the fights ([NPCs](backend/npcs.md)).
+- **NPC**: somebody on a map who talks with heroes and has no part in the fights, or something to look at, whose lines describe it
+  ([NPCs](backend/npcs.md)).
 - **Conversation**: what a hero and an NPC say to each other: a line of the NPC at a time, with choices that lead to the next one
   ([conversations](backend/npcs.md#the-actions), [talk window](frontend/talk-window.md)).
+- **Fact**: what a choice in a conversation notes about a hero, until a reset. Lines and choices of NPCs can depend on it
+  ([facts and conditions](backend/npcs.md#facts-and-conditions)).
+- **Reward**: the experience or the weapon that a hero gets once, along with a fact ([rewards](backend/npcs.md#rewards)). Not the reward of
+  training, which is a number for the learner ([training enemies](bot/quest-training.md)).
 - **View**: the part of a map that the client shows, in the shape of the window and at most 800×450 px. The **camera** keeps
   the player's hero in its middle ([camera](frontend/engine.md#camera-camerajs)).
 - **Projection**: where a place on the ground is on the screen, which shows the world from an angle. A square cell is a diamond there, and
@@ -308,7 +313,7 @@ Each term links to the section that defines it.
 - **Player token**: what the server gives a player of a room, and no proof of an account
   ([login](backend/login.md#login)).
 - **Username**: the name that a player joins with, with login that of its account. Without login it stands for one hero in one
-  world, which keeps its items, checkpoint, fires, experience, attributes and skills when its player leaves ([usernames](backend/rooms.md#usernames)).
+  world, which keeps its items, checkpoint, fires, experience, attributes, skills and facts when its player leaves ([usernames](backend/rooms.md#usernames)).
 - **Bot player**: a player that joined with `isBot: true` ([bot players](backend/bot-api.md#bot-players)).
 - **Training room**: a room created with training options, which may run faster than real time
   ([training mode](backend/training-step.md#training-mode)).

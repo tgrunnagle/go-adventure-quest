@@ -35,12 +35,12 @@ Each world is one JSON document (`worldDocument`), written whole each time:
 | `zones` | For each zone, by its map, what the rules saved of it. The engine does not read it |
 | `heroes` | For each [account or username](#whose-hero-it-is) that has anything, what the rules saved of it. The engine does not read it either |
 
-In the quest both have a version of their own, `savedVersion`, which is 13 ([saved.go](../../../backend/pkg/quest/saved.go)):
+In the quest both have a version of their own, `savedVersion`, which is 14 ([saved.go](../../../backend/pkg/quest/saved.go)):
 - a zone (`savedZone`) has every item on its ground, with its ID, its kind and its place, and the IDs of its [gates](zones.md#gates) that heroes have opened (`openGates`), and the kinds of the [bosses](boss.md#what-it-leaves)
   that have left their weapon (`bossesLeft`), which also says which gates with a boss are open and how far the [main quest](main-quest.md) is;
 - a hero (`savedHero`) has its items, the equipped one, its checkpoint with the zone of it, all [fires](zones.md#travel) that it has touched with their zones, its [experience](progression.md), and the points that it has spent on
   each [attribute](progression.md#attributes), the ranks of its [skills](progression.md#skills), and its [slots](progression.md#slots), also a skill
-  that has a slot but no rank any more. That of an account also has the
+  that has a slot but no rank any more, and the [facts](npcs.md#facts-and-conditions) that its conversations have noted (`facts`). That of an account also has the
   `username` that its player had last.
 
 So an item is in one place of the document. Who picks one up changes the zone and the hero, and both are saved in one document.
@@ -54,8 +54,10 @@ master is. In a world that wakes, all enemies are at home, also a dead boss, and
 - **Format 1**, from before there were zones, has one `state` for the whole world. `SavedGame.SplitWorld()` makes a zone and heroes
   of it, as only the rules can read it. The state of the quest has a version of its own there: in 1 a hero is its username, and in 2 it can
   be an account's. The server reads both. The world is saved in format 2 with its next change. A server from before refuses it then, with 409.
-- **Versions 3 to 12 of the quest** have zones and heroes as now, and are read too. 12 is from before heroes kept the fires that they have touched, so each
-  has its checkpoint as the only one. 11 is also from before there were the trees of Frost and Lightning, and 10 also from
+- **Versions 3 to 13 of the quest** have zones and heroes as now, and are read too. 13 is from before there were facts, so no hero has one. The version
+  went up with them so that an older server refuses the world: it would lose the facts, and a hero could get its rewards again. 12 is
+  also from before heroes kept the fires that they have touched, so each has its checkpoint as the only one. 11 is also from before
+  there were the trees of Frost and Lightning, and 10 also from
   before there were Intelligence and the tree of Fire. The version went up with them so that an older server refuses the world, instead of freeing all points or ranks
   of a hero that has spent one there. 9 is also from before there were slots, so each hero gets its learned
   active skills in them, in the order of the file (`firstSlots()`). 8 is also from before there were bosses, so none has left
@@ -63,7 +65,7 @@ master is. In a world that wakes, all enemies are at home, also a dead boss, and
   went up with them so that an older server refuses the world, instead of freeing all ranks of a hero that has learned one. 6 is also from
   before there were gates, so all gates of its zones are closed, 5 also from before there were skills, so all skill points of its heroes are
   free, 4 also from before there were attributes, whose points are free too, and 3 also from before there was experience, so its heroes begin
-  at level 1. Each zone is saved in version 13 when it opens, and each hero with its next change, so a document can have both. A server
+  at level 1. Each zone is saved in version 14 when it opens, and each hero with its next change, so a document can have both. A server
   from before refuses it then, with 409.
 - **A zone that a document does not have**, such as the Crypt in one from before there was a Crypt, opens as its map has it.
 - **A gate that the map no longer has** is left out.
@@ -122,7 +124,7 @@ of a world, asleep or awake, and a world keeps its code for good. The password o
 ## Leaving
 
 Who exits, or has had [no connection for 60 s](rooms.md#without-a-connection), leaves its world, and its hero
-keeps its items, its checkpoint, its fires, its experience, its attributes and its skills for the next join of [its player](#whose-hero-it-is). A server that starts knows no players of the
+keeps its items, its checkpoint, its fires, its experience, its attributes, its skills and its [facts](npcs.md#facts-and-conditions) for the next join of [its player](#whose-hero-it-is). A server that starts knows no players of the
 one before: it refuses their `RejoinGame` with "Room not found", and takes their join. The page does that [by
 itself](../frontend/react-app.md#the-way-back).
 

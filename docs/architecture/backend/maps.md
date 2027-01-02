@@ -101,7 +101,7 @@ Items, checkpoints and enemies have the ID of their cell, such as `item-16-13`, 
 released, **never move or remove a cell of an item or a checkpoint, and never change the `id_prefix`**: worlds that have the item or a hero with that checkpoint could
 not be opened any more. New ones may be added, a checkpoint with its [name](#fires), but a world that has the zone already does not get a new item.
 The ID of a gate, such as `gate-crypt-way-back`, is saved while it is open, unless it has a boss. A gate may go: worlds that had it open leave it out.
-The ID of an [NPC](npcs.md#state) has the `id_prefix` too, but its `id` in the file in place of its cell. It is not saved, so an NPC may move or go.
+The ID of an [NPC](npcs.md#state) has the `id_prefix` too, but its `id` in the file in place of its cell. It is not saved, so an NPC may move or go. The [facts](npcs.md#facts-and-conditions) that it notes are, so don't rename one.
 
 ### The maps of the quest
 
@@ -114,6 +114,7 @@ The [quest](quest.md) ships five maps, drawn with the theme `vale`, but for the 
 - `moor`, of 120×90 cells (2400×1800 px) with a screen of 40×30 cells, in the west of the Vale: 18 enemies (5 skeletons, 4 archers,
   3 brutes and 2 each of shieldbearers, marauders and hunters), three checkpoints, a longsword and a bow. The passage to the Vale is at its east edge, between two walls, where no enemy sees
   who arrives. The passage to the Crypt is at the same edge in the north. A way around the whole edge of the map, past both, is out of sight of every enemy.
+  South of the start a pocket of blocks, open to the west, is the dead end with the [broken cart](npcs.md#the-files).
 - `crypt`, of 128×90 cells (2560×1800 px) with a screen of 40×30 cells and the theme `crypt`: rooms and halls with ways between them, and
   19 enemies (5 skeletons, 3 archers, 2 each of brutes and shieldbearers, 3 each of marauders and hunters, and the Warden). The first room has the passage to the Moor and a fire. The way
   to the second fire, deep inside, leads through four halls. A [gate](zones.md#gates) with its lever

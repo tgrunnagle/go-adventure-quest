@@ -33,7 +33,7 @@ without a database, and also the only room of a training game.
 |---|---|
 | Code, password, name, `scriptedEnemies`, the map it began with | A room with an ID, a tick loop and a sim clock |
 | Its members, at most 16 in all zones together | The members that are in it, and the ones that see each other |
-| For each [hero](worlds.md#whose-hero-it-is) its items, its weapon, its experience, its attributes, its skills, its checkpoint and all [fires](#travel) that it has touched, with their zones | The items on its ground, its enemies, its bolts and its gates, and which [bosses](boss.md) have left their weapon |
+| For each [hero](worlds.md#whose-hero-it-is) its items, its weapon, its experience, its attributes, its skills, its [facts](npcs.md#facts-and-conditions), its checkpoint and all [fires](#travel) that it has touched, with their zones | The items on its ground, its enemies, its bolts and its gates, and which [bosses](boss.md) have left their weapon |
 | The newest saved state of every zone and hero, and the revision | A [game master](game-master.md#game-master) of its own |
 
 - All zones open together when a world is made or wakes, and close together when nobody is in any of them. So a
@@ -63,7 +63,7 @@ room each is an object of type `passage`, with the place and, as `name`, the nam
   get past the passage in a long tick of a slow server.
 - It arrives on a free place at the arrival of the passage on the other side. It has to be off all passages once
   before it can use one (`Actor.onPassage`), so nobody that is pushed onto a passage goes to and fro.
-- **It keeps** its items, [experience, attributes, skills](progression.md), weapon, health, stamina, [mana](spells.md#mana), [cooldowns](progression.md#active-skills), broken guard, view and statistics (`luggage`), and its ID and token. The delays of its
+- **It keeps** its items, [experience, attributes, skills](progression.md), [facts](npcs.md#facts-and-conditions), weapon, health, stamina, [mana](spells.md#mana), [cooldowns](progression.md#active-skills), broken guard, view and statistics (`luggage`), and its ID and token. The delays of its
   inputs go along too, so its [hold](defence.md#the-hold) is as long as before.
 - **It loses** what it does at that moment, the blows on it that are not settled yet, and its held keys. The page sends
   those again.
