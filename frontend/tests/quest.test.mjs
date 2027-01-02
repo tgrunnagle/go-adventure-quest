@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { beforeEach, test } from 'node:test';
 
+import { Animation } from '../public/Animation.js';
 import { drawBackdrop } from '../public/BlockLayer.js';
 import { Camera, groundOval, project, projectedLength, unprojectAngle } from '../public/Camera.js';
 import { Constants } from '../public/Constants.js';
@@ -39,9 +40,9 @@ const questWith = (...states) => {
     manager.handleGameStateUpdate({ seq: 1, fullUpdate: true, objectStates: byId(...states) });
     return manager;
 };
-const drawnBy = (manager, now = performance.now()) => {
+const drawnBy = (manager, now = performance.now(), simMs = null) => {
     const { ctx } = new FakeCanvas(800, 600);
-    manager.render(ctx, now);
+    manager.render(ctx, now, simMs);
     return ctx.drawn;
 };
 const textsOf = (manager) => drawnBy(manager).filter(({ name }) => name === 'fillText').map(({ args }) => args[0]);
@@ -432,13 +433,18 @@ test('a hero that rolls turns once as a ball, to the side where it goes, and the
         [0, 0, 0, 'DownSide', 0], [0, 0, Math.PI, 'UpSide', 1],
     ]) {
         ann.setServerState(hero('ann', { act: '' }));
-        ann.setServerState(hero('ann', { act: 'roll', dx, dy, dir }));
-        for (const turn of [0, 1, 2, 3]) {
+        ann.setServerState(hero('ann', { act: 'roll', dx, dy, dir, endMs: now + 400, partMs: 400 }));
+        // From one turn to the next, and the last until the crouch
+        for (const turn of [0, 1, 2, 3, 3]) {
+            ann.animate(now, now);
             assert.deepEqual(drawn(), [`heroRoll${pose}${turn} ${flip}`, `heroTintRoll${pose}${turn} ${flip}`]);
-            now += Constants.HERO_ROLL_FRAME_MS;
+            now += 100;
         }
-        ann.setServerState(hero('ann', { act: 'recover', dir }));
-        assert.deepEqual(drawn(), [`heroRoll${pose}0 ${flip}`, `heroTintRoll${pose}0 ${flip}`]);
+        ann.setServerState(hero('ann', { act: 'recover', dir, endMs: now + 250, partMs: 250 }));
+        for (const ms of [0, 249]) {
+            ann.animate(now + ms, now + ms);
+            assert.deepEqual(drawn(), [`heroRoll${pose}0 ${flip}`, `heroTintRoll${pose}0 ${flip}`]);
+        }
     }
     ann.setServerState(hero('ann'));
     assert.ok(drawn().some(call => call.startsWith('sword')), 'it has its weapon in its hand again');
@@ -550,25 +556,30 @@ test('names, the texts at items and passages, and the reticle are light with a d
 
 test('a weapon is raised before the blow, crosses the arc in it, and rests without one', () => {
     for (const halfArcRad of [0.8, 1.05]) {
-        const angle = (swing, sec) => weaponAngle(swing, sec, { halfArcRad });
-        assert.ok(angle('windup', 0.1) < -halfArcRad);
-        assert.equal(angle('recovery', 0), -halfArcRad);
-        assertNear(angle('recovery', Constants.ACTOR_SWING_SEC), halfArcRad, 'the end of the blow');
-        assertNear(angle('recovery', 10), halfArcRad, 'after the blow');
-        assert.equal(angle('', 0), angle('', 5));
+        const angle = (swing, progress) => weaponAngle(swing, progress, { halfArcRad });
+        assert.equal(angle('windup', 0), REST_RAD);
+        assert.ok(angle('windup', 0.3) < 0, 'it goes up fast at first');
+        assertNear(angle('windup', 1), -halfArcRad - 0.5, 'the end of the wind-up');
+        assertNear(angle('recovery', 0), -halfArcRad, 'the start of the blow');
+        assertNear(angle('recovery', 0.15), 0, 'the middle of the blow');
+        assertNear(angle('recovery', 0.3), halfArcRad, 'the end of the blow');
+        assertNear(angle('recovery', 1), REST_RAD, 'it is back');
+        assert.deepEqual([angle('', 0), angle('', 1)], [REST_RAD, REST_RAD]);
     }
 });
 
-// What an actor draws of a frame that lies along a direction, sec after its attack came to the part sw: where the
+// The state keys of a part of an attack at a sim time of 0 if it is at a progress
+const partAt = (sw, progress) => (sw ? { sw, endMs: 1000 * (1 - progress), partMs: 1000 } : { sw, endMs: 0, partMs: 0 });
+
+// What an actor draws of a frame that lies along a direction, at a progress of the part sw of its attack: where the
 // middles of its two ends are from the place of the actor on the screen, and how long and thick it is there
-const shapeOf = (t, actorState, frame, sw = '', sec = 0) => {
+const shapeOf = (t, actorState, frame, sw = '', progress = 0) => {
     sprites.images = { quest: { sheet: 'quest' } };
-    let now = 1000;
+    const now = 1000;
     const clock = t.mock.method(performance, 'now', () => now);
     const tint = t.mock.method(sprites, 'tintedFrame', () => null);
-    const drawnActor = new (RENDERERS.get(actorState.objectType))(actorState);
-    drawnActor.setServerState({ ...drawnActor.serverState, sw });
-    now += sec * 1000;
+    const drawnActor = new (RENDERERS.get(actorState.objectType))({ ...actorState, ...partAt(sw, progress) });
+    drawnActor.animate(now, 0);
     const { ctx } = new FakeCanvas();
     const shapes = [];
     const feet = project(actorState);
@@ -596,7 +607,6 @@ const reachedAt = (dir, px) => {
 };
 
 test('AC1.2: in 16 directions the tip of a weapon that strikes is at the end of its reach on the ground', (t) => {
-    const swingSec = { whirl: 0.28, bash: 0.16 };
     for (const [actorState, frame, reachPx] of [
         [hero('ann', { wpn: 'sword' }), 'sword', 48],
         [hero('ann', { wpn: 'longsword' }), 'longsword', 60],
@@ -615,9 +625,8 @@ test('AC1.2: in 16 directions the tip of a weapon that strikes is at the end of 
         [enemy('bones', { kind: 'warden', atk: 'sweep', rad: 26 }), 'glaive', 70],
     ]) {
         // In the middle of its swing a weapon points where the actor strikes
-        const sec = (swingSec[actorState.atk] ?? Constants.ACTOR_SWING_SEC) / 2;
         for (const dir of SIXTEEN) {
-            const { to } = shapeOf(t, { ...actorState, dir }, frame, 'recovery', sec);
+            const { to } = shapeOf(t, { ...actorState, dir }, frame, 'recovery', 0.15);
             const want = reachedAt(dir, reachPx);
             const off = Math.hypot(to.x - want.x, to.y - want.y);
             assert.ok(off < 0.5, `${frame} of ${actorState.kind ?? actorState.atk ?? 'a hero'} at ${dir}: ${off} px off`);
@@ -653,8 +662,8 @@ test('AC1.4: the page has the reach and the arc of each sweep of the server, and
     };
     // Half a turn is the most that a blade can go to each side
     const assertEndsAt = (drawnActor, { halfArcRad }, what) => {
-        for (const [sec, side] of [[0, -1], [1, 1]]) {
-            assertNear(drawnActor.weaponPose('recovery', sec).angle, side * Math.min(Math.PI, halfArcRad), what);
+        for (const [progress, side] of [[0, -1], [0.3, 1]]) {
+            assertNear(drawnActor.weaponPose('recovery', progress).angle, side * Math.min(Math.PI, halfArcRad), what);
         }
     };
     const { attackSets, weapons } = read('items');
@@ -709,17 +718,81 @@ test('AC1.4: the page has the reach and the arc of each sweep of the server, and
     }
 });
 
-// What an enemy draws from the quest sheet, sec after its attack came to the part sw: each frame's name,
-// and the angle its canvas is turned by, in degrees
+// no e2e because the order of two pages hangs on their load
+test('AC2.7: the blows of a sword and a greatsword that begin at once show after 140 and 350 ms, of the own hero as it is predicted and of others as the server says', (t) => {
+    const { moves } = JSON.parse(readFileSync(new URL('../../backend/pkg/quest/testdata/recorded_moves.json', import.meta.url), 'utf8'));
+    const times = 'sword:140:260,greatsword:350:650';
+    const [oneWayMs, pressMs, simPressMs] = [75, 5000, 1000];
+    let now = 0;
+    t.mock.method(performance, 'now', () => now);
+    for (const isOwn of [true, false]) {
+        const blowsAfter = [['sword', 140, 260], ['greatsword', 350, 650]].map(([wpn, windupMs, recoveryMs]) => {
+            now = pressMs - 500;
+            const id = isOwn ? 'ann' : 'bob';
+            const state = { wpn, times, ack: 0, ackMs: 0, endMs: 0, partMs: 0, wait: 0 };
+            const manager = questWith(hero('ann', state), hero('bob', state));
+            manager.prediction.start(moves);
+            let [seq, simTime] = [1, null];
+            const update = (changes, simTimeMs) => {
+                simTime = { ms: simTimeMs, cameAtMs: now };
+                manager.handleGameStateUpdate({ seq: ++seq, simTimeMs, objectStates: byId(hero(id, { ...state, ...changes })) });
+            };
+            update({}, simPressMs - 500 - oneWayMs);
+            // The server begins with the press as it arrives, half a round trip after it, and another half later the page
+            // knows. Its ticks are 20 ms apart, and a part ends in the first one that is not before its end
+            const beganMs = isOwn ? simPressMs : simPressMs - 2 * oneWayMs;
+            const fellMs = beganMs + Math.ceil(windupMs / 20) * 20;
+            const ack = isOwn ? { ack: 1, ackMs: beganMs } : {};
+            const messages = [
+                [beganMs, { ...ack, sw: 'windup', endMs: beganMs + windupMs, partMs: windupMs }],
+                [fellMs, { ...ack, sw: 'recovery', endMs: beganMs + windupMs + recoveryMs, partMs: recoveryMs }],
+            ].map(([simMs, changes]) => ({ simMs, changes, atMs: pressMs + simMs - simPressMs + 2 * oneWayMs }));
+            const begunMs = isOwn ? pressMs : messages[0].atMs;
+            const shown = [];
+            // A frame every 7 ms, so that none is at the time of a blow
+            for (now = pressMs; now < pressMs + 700; now++) {
+                if (isOwn && now === pressMs) manager.prediction.note({ n: 1, atMs: now, seenMs: null, type: 'attack' });
+                while (messages[0]?.atMs <= now) {
+                    const { simMs, changes } = messages.shift();
+                    update(changes, simMs);
+                }
+                if ((now - pressMs) % 7 !== 3) continue;
+                drawnBy(manager, now, simTime.ms + now - simTime.cameAtMs);
+                const actorShown = manager.gameObjects[id];
+                const { sw } = actorShown.shown;
+                shown.push({ sw, atMs: now - begunMs, angle: actorShown.weaponPose(sw, actorShown.animation.progress).angle });
+            }
+            const windup = shown.filter(({ sw }) => sw === 'windup');
+            const blow = shown.find(({ sw }) => sw === 'recovery');
+            const what = `${id} with a ${wpn}`;
+            // It rises to the blow, and is up in the last frame before that
+            assert.ok(windup.every(({ angle }, i) => i === 0 || angle <= windup[i - 1].angle), what);
+            assert.ok(windup.at(-1).angle < -WEAPONS.get(wpn).sweep.halfArcRad - 0.45, `${what}: ${windup.at(-1).angle}`);
+            // The prediction needs no tick of the server
+            const blowMs = isOwn ? windupMs : fellMs - beganMs;
+            assert.ok(blow.atMs >= blowMs && blow.atMs <= blowMs + 7, `${what}: the blow shows after ${blow.atMs} ms`);
+            assert.ok(windup.at(-1).atMs < blowMs, what);
+            assert.ok(blow.angle > windup.at(-1).angle, `${what}: it crosses`);
+            return blow.atMs;
+        });
+        assert.ok(blowsAfter[1] - blowsAfter[0] > 200, String(blowsAfter));
+    }
+});
+
+// What an enemy draws from the quest sheet, at a progress of the part sw of its attack and after a walk of some px: each
+// frame's name, and the angle its canvas is turned by, in degrees
 // It looks to the right on the screen unless the state says where
-const framesOf = (t, state, sec = 0) => framesOfActor(t, enemy('bones', { dir: SIDES.right, ...state, sw: '' }), state.sw, sec);
-const framesOfActor = (t, actorState, sw = '', sec = 0) => {
+const framesOf = (t, state, progress = 0, walkedPx = 0) => framesOfActor(t, enemy('bones', { dir: SIDES.right, ...state }), state.sw, progress, walkedPx);
+const framesOfActor = (t, actorState, sw = '', progress = 0, walkedPx = 0, startMs = 1000) => {
     sprites.images = { quest: { sheet: 'quest' } };
-    let now = 1000;
+    let now = startMs;
     const clock = t.mock.method(performance, 'now', () => now);
-    const bones = new (RENDERERS.get(actorState.objectType))(actorState);
-    bones.setServerState({ ...bones.serverState, sw });
-    now += sec * 1000;
+    const bones = new (RENDERERS.get(actorState.objectType))({ ...actorState, ...partAt(sw, progress) });
+    bones.animate(now, 0);
+    if (walkedPx) {
+        now += 1000 * walkedPx / Math.hypot(actorState.dx, actorState.dy);
+        bones.animate(now, 0);
+    }
     const { ctx } = new FakeCanvas();
     const drawn = [];
     // The tinted part of a hero is a picture of its own
@@ -751,14 +824,14 @@ test('AC3.1: each kind of enemy has sprites of its own, and a wind-up that its w
     for (const [side, dir] of Object.entries(SIDES)) {
         for (const kind of kinds) {
             // Both frames of the walk, and standing still
-            const walk = [{ dx: 0 }, ...[0, 1].map(step => ({ dx: 50, step }))].flatMap(({ dx, step = 0 }) =>
-                framesOf(t, { kind, dir, dx }, step * Constants.ACTOR_WALK_FRAME_MS / 1000));
+            const walk = [null, 14, 42].flatMap(walkedPx => framesOf(t,
+                { kind, dir, ...(walkedPx && { dx: 50 * Math.cos(dir), dy: 50 * Math.sin(dir) }) }, 0, walkedPx ?? 0));
             assert.equal(new Set(walk).size, held(kind) + 2, `${kind} ${side}: what it holds and two frames of a step, not ${walk}`);
-            // From its first moment to its last
-            for (const sec of [0, 0.1, 0.4, 0.79]) {
-                const windup = framesOf(t, { kind, dir, sw: 'windup' }, sec);
+            // From its first moments to its last
+            for (const progress of [0.02, 0.25, 0.5, 1]) {
+                const windup = framesOf(t, { kind, dir, sw: 'windup' }, progress);
                 assert.equal(windup.length, held(kind) + 1);
-                assert.ok(windup.some(frame => !walk.includes(frame)), `${kind} ${side} after ${sec} s: ${windup} is in its walk`);
+                assert.ok(windup.some(frame => !walk.includes(frame)), `${kind} ${side} at ${progress}: ${windup} is in its walk`);
             }
             seen[kind] = new Set([...(seen[kind] ?? []), ...walk, ...framesOf(t, { kind, dir, sw: 'windup' })].map(frame => frame.split(' ')[0]));
         }
@@ -801,10 +874,10 @@ test('AC1.8: a shieldbearer is drawn with its shield up exactly while it guards'
 
 test('the archer and the hunter draw their bows where they shoot, and the brute keeps its head down in its charge', (t) => {
     assert.deepEqual(framesOf(t, { kind: 'archer', sw: 'windup' }), ['archerSide0 0', 'archerBow1 0']);
-    assert.deepEqual(framesOf(t, { kind: 'archer', sw: 'windup' }, Constants.ACTOR_BOW_DRAW_SEC), ['archerSide0 0', 'archerBow2 0']);
+    assert.deepEqual(framesOf(t, { kind: 'archer', sw: 'windup' }, 0.81), ['archerSide0 0', 'archerBow2 0']);
     assert.deepEqual(framesOf(t, { kind: 'archer', sw: 'recovery' }), ['archerSide0 0', 'archerBow0 0']);
     assert.deepEqual(framesOf(t, { kind: 'hunter', sw: 'windup' }), ['hunterSide0 0', 'hunterBow1 0']);
-    assert.deepEqual(framesOf(t, { kind: 'hunter', sw: 'windup' }, Constants.ACTOR_BOW_DRAW_SEC), ['hunterSide0 0', 'hunterBow2 0']);
+    assert.deepEqual(framesOf(t, { kind: 'hunter', sw: 'windup' }, 0.81), ['hunterSide0 0', 'hunterBow2 0']);
     assert.deepEqual(framesOf(t, { kind: 'hunter', sw: 'recovery' }), ['hunterSide0 0', 'hunterBow0 0']);
     assert.equal(framesOf(t, { kind: 'brute', sw: 'windup' })[0], 'bruteLowSide0 0');
     assert.equal(framesOf(t, { kind: 'brute', sw: 'strike', dx: 450 })[0], 'bruteLowSide0 0');
@@ -813,9 +886,9 @@ test('the archer and the hunter draw their bows where they shoot, and the brute 
 
 // AC1.1 of the Warden: a player can tell from the wind-up which attack comes
 test('the two attacks of the Warden look different from the first moment of the wind-up on, to every side', (t) => {
-    for (const [side, dir] of Object.entries(SIDES)) for (const sec of [0, 0.3, 0.59]) {
-        const [sweep, charge] = ['sweep', 'charge'].map(atk => framesOf(t, { kind: 'warden', atk, dir, sw: 'windup' }, sec));
-        const what = `${side} after ${sec} s: ${sweep} and ${charge}`;
+    for (const [side, dir] of Object.entries(SIDES)) for (const progress of [0, 0.5, 1]) {
+        const [sweep, charge] = ['sweep', 'charge'].map(atk => framesOf(t, { kind: 'warden', atk, dir, sw: 'windup' }, progress));
+        const what = `${side} at ${progress}: ${sweep} and ${charge}`;
         assert.ok(sweep.some(frame => /^warden(Down|Up|Side)0 /.test(frame)) && charge.some(frame => /^wardenLow/.test(frame)), what);
         const glaive = (frames) => frames.find(frame => /^glaive/.test(frame));
         assert.ok(glaive(sweep) && glaive(charge) && glaive(sweep) !== glaive(charge), what);
@@ -1022,8 +1095,8 @@ test('a hero under its guard holds its weapon across, and stars circle over whoe
     assert.deepEqual(framesOfActor(t, hero('ann', { ...at, act: 'guard', wpn: 'bow' })), ['heroSide0 0', 'heroBow0 0', 'guard 0']);
     for (const [actorState, sprite] of [[hero('ann', { ...at, act: 'stagger' }), 'hero'], [enemy('bones', { ...at, kind: 'brute', act: 'stagger' }), 'brute']]) {
         // The first frame shows from 900 to 1050 ms
-        for (const [star, sec] of [[0, 0], [1, 0.1]]) {
-            const drawn = framesOfActor(t, actorState, '', sec);
+        for (const [star, atMs] of [[0, 1000], [1, 1100]]) {
+            const drawn = framesOfActor(t, actorState, '', 0, 0, atMs);
             assert.deepEqual([drawn[0], drawn.at(-1)], [`${sprite}Side0 0`, `stars${star} 0`]);
         }
     }
@@ -1162,9 +1235,9 @@ test('AC3.3: a weapon that the client does not know is drawn as a sword', (t) =>
 });
 
 test('a hero draws a bow where it shoots, and the shot sounds as one', (t) => {
-    const weapon = (sw, sec) => framesOfActor(t, hero('ann', { wpn: 'bow', dir: SIDES.right }), sw, sec).at(-1);
+    const weapon = (sw, progress) => framesOfActor(t, hero('ann', { wpn: 'bow', dir: SIDES.right }), sw, progress).at(-1);
     assert.equal(weapon('windup'), 'heroBow1 0');
-    assert.equal(weapon('windup', Constants.HERO_BOW_DRAW_SEC), 'heroBow2 0');
+    assert.equal(weapon('windup', 0.81), 'heroBow2 0');
     assert.equal(weapon('recovery'), 'heroBow0 0');
     const { ann } = questWith(hero('ann', { wpn: 'bow' })).gameObjects;
     assert.deepEqual(ann.changeSounds({ sw: 'windup' }, { sw: 'recovery' }), ['shot']);
@@ -1485,7 +1558,7 @@ test('AC3.1: the window shows what the spells of Frost and Lightning do, how lon
 test('each active skill has a pose or bolts and a sound of its own, for the own hero and for others', (t) => {
     const skills = { bash: 'sword', whirl: 'sword', heavy: 'bow', volley: 'bow', challenge: 'sword', firebolt: 'sword', fireball: 'bow',
         icebolt: 'sword', nova: 'sword', lightning: 'bow', chain: 'sword' };
-    const secs = [0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.4];
+    const progresses = [0, 0.1, 0.2, 0.3, 0.5, 0.7, 0.9, 1];
     // What the own hero shows is what its prediction says, and what others do is what the server says
     for (const isOwn of [true, false]) {
         const posesOf = (wpn, atk) => {
@@ -1494,21 +1567,24 @@ test('each active skill has a pose or bolts and a sound of its own, for the own 
             const shown = manager.gameObjects[isOwn ? 'ann' : 'bob'];
             Object.assign(shown.serverState, { wpn, atk: isOwn ? '' : atk });
             if (isOwn) shown.predicted = { dx: 0, dy: 0, sw: 'windup', atk, act: '', startedBy: null };
-            return ['windup', 'recovery'].map(sw => secs.map(sec => {
+            return ['windup', 'recovery'].map(sw => progresses.map(progress => {
                 (isOwn ? shown.predicted : shown.serverState).sw = sw;
-                const { frame, angle } = shown.weaponPose(sw, sec);
+                const { frame, angle } = shown.weaponPose(sw, progress);
                 return `${frame} ${angle.toFixed(2)}`;
             }).join()).join();
         };
         const poses = [posesOf('sword', ''), posesOf('bow', ''), ...Object.entries(skills).map(([atk, wpn]) => posesOf(wpn, atk))];
         poses.push(posesOf('bow', 'challenge'), posesOf('bow', 'firebolt'), posesOf('sword', 'fireball'),
             posesOf('bow', 'icebolt'), posesOf('bow', 'nova'), posesOf('sword', 'lightning'), posesOf('bow', 'chain'));
-        assert.equal(new Set(poses).size, 20, `the own hero: ${isOwn}`);
+        // Bash and Heavy Shot look as a strike with the same weapon, in times of their own
+        const [strike, shot, bash, , heavy] = poses;
+        assert.deepEqual([bash, heavy], [strike, shot]);
+        assert.equal(new Set(poses).size, 18, `the own hero: ${isOwn}`);
     }
-    // Whirl goes all the way round, and Bash as wide as a strike, but more slowly
+    // Whirl goes all the way round, and Bash as wide as a strike
     const swept = (atk) => {
         const { ann } = questWith(hero('ann', { wpn: 'sword', atk })).gameObjects;
-        return ann.weaponPose('recovery', 1).angle - ann.weaponPose('recovery', 0).angle;
+        return ann.weaponPose('recovery', 0.3).angle - ann.weaponPose('recovery', 0).angle;
     };
     assertNear(swept('whirl'), 2 * Math.PI, 'Whirl');
     assertNear(swept('bash'), swept(''), 'Bash');
@@ -1537,24 +1613,24 @@ test('each active skill has a pose or bolts and a sound of its own, for the own 
 test('a flame, a shard or a spark grows in front of a hero that casts a spell, and is gone as the bolt flies', (t) => {
     t.mock.method(sprites, 'tintedFrame', name => ({ name }));
     sprites.images = { quest: { sheet: 'quest' }, tiles: { sheet: 'tiles' } };
-    const flame = (atk, sw, ms, cast = atk) => {
-        const { bob } = questWith(hero('bob', { atk, sw, dir: unprojectAngle(0) })).gameObjects;
-        bob.swingStartMs = 1000;
+    const flame = (atk, sw, progress, cast = atk) => {
+        const { bob } = questWith(hero('bob', { atk, dir: unprojectAngle(0), ...partAt(sw, progress) })).gameObjects;
+        bob.animate(1000, 0);
         const { ctx } = new FakeCanvas();
-        bob.render(ctx, 1000 + ms);
+        bob.render(ctx, 1000);
         const { x, y, w, h } = FRAMES[cast] ?? {};
         const drawn = ctx.drawn.find(({ name, args }) => name === 'drawImage' && args[1] === x && args[2] === y && args[3] === w && args[4] === h);
         return drawn && { scale: drawn.scale, isAhead: drawn.x > project({ x: 1000, y: 700 }).x };
     };
-    for (const [atk, windupMs, cast] of [['firebolt', 300], ['fireball', 450], ['icebolt', 300], ['lightning', 350], ['chain', 400, 'lightning']]) {
-        const [early, late] = [flame(atk, 'windup', windupMs / 3, cast), flame(atk, 'windup', windupMs, cast)];
+    for (const [atk, cast] of [['firebolt'], ['fireball'], ['icebolt'], ['lightning'], ['chain', 'lightning']]) {
+        const [early, late] = [flame(atk, 'windup', 1 / 3, cast), flame(atk, 'windup', 1, cast)];
         // As long as the projection shows the way to the right
         assertNear(early.scale, projectedLength(unprojectAngle(0)) / 3, `${atk} early`);
         assertNear(late.scale, projectedLength(unprojectAngle(0)), `${atk} late`);
         assert.ok(late.isAhead, `the flame of ${atk} is in front of the hero`);
-        assert.equal(flame(atk, 'recovery', 10, cast), undefined);
+        assert.equal(flame(atk, 'recovery', 0.03, cast), undefined);
     }
-    assert.equal(flame('bash', 'windup', 100), undefined);
+    assert.equal(flame('bash', 'windup', 0.3), undefined);
 });
 
 test('an explosion covers the ground as far as it harms, then fades, and is heard, louder by who caused it', (t) => {
@@ -1587,10 +1663,12 @@ test('AC3.2: Frost Nova draws a ring of ice as far as it harms, faint in the win
         const caster = manager.gameObjects[isOwn ? 'ann' : 'bob'];
         // What the own hero shows is what its prediction says
         const ring = (atk, sw, ms, dead = false) => {
-            Object.assign(caster.serverState, { atk: isOwn ? '' : atk, sw: isOwn ? '' : sw, dead });
+            const part = { atk, sw, act: '', endMs: sw && 1400, partMs: sw && 400 };
+            Object.assign(caster.serverState, isOwn ? { atk: '', sw: '' } : part, { dead });
             if (isOwn) caster.interpPosition = () => ({ predictedX: 1000, predictedY: 700 });
-            if (isOwn) caster.predicted = { dx: 0, dy: 0, sw, atk, act: '', startedBy: null };
-            caster.swingStartMs = 1000;
+            if (isOwn) caster.predicted = { dx: 0, dy: 0, startedBy: null, ...part };
+            caster.animation = new Animation();
+            caster.animate(1000 + ms, 1000 + ms);
             const { ctx } = new FakeCanvas();
             caster.renderGround(ctx, 1000 + ms);
             const [, oval] = ctx.drawn.filter(({ name }) => name === 'ellipse'); // The first is its shadow

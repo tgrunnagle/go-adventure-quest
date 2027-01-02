@@ -396,6 +396,7 @@ export class GameStateManager {
     render(canvasCtx, timestamp, simMs = null) {
         // A canvas that is off the page has no size
         this.updateCamera(timestamp, canvasCtx.canvas.width / this.canvasSizeX || 1);
+        Object.values(this.gameObjects).forEach(object => object.animate(timestamp, simMs));
         this.renderWorld(canvasCtx, timestamp);
         this.drawOverlay(canvasCtx, timestamp, simMs);
         this.drawReticle(canvasCtx);

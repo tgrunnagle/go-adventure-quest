@@ -26,7 +26,7 @@ const TIMES = ['sword:140:260', 'sword+bash:300:400:4000', 'sword+challenge:300:
     'bow:250:350', 'bow+heavy:500:400:4000', 'bow+challenge:300:300:30000', 'bow+firebolt:300:300:1500', 'bow+fireball:450:400:4000'].join(',');
 
 const stateOf = (changes) => ({
-    x: 100, y: 100, dx: 0, dy: 0, rad: 14, sw: '', act: '', st: 100, mp: 100, attrs: '', wpn: 'sword', times: TIMES, dead: false, ack: 0, ackMs: 0, endMs: 0, wait: 0, ...changes,
+    x: 100, y: 100, dx: 0, dy: 0, rad: 14, sw: '', act: '', st: 100, mp: 100, attrs: '', wpn: 'sword', times: TIMES, dead: false, ack: 0, ackMs: 0, endMs: 0, partMs: 0, wait: 0, ...changes,
 });
 
 const TYPES = { dodge: 'roll', guard: 'guard', skill: 'skill' };
@@ -95,8 +95,8 @@ test('AC1.6: the page shows at once what the rules of the server then do with th
             assert.ok(offPx < 3, `${name}: at ${serverMs} ms it is ${offPx} px off`);
             // An input that comes between two ticks shows up to a tick later on the server
             const near = [server, at(serverMs - 20), at(serverMs + 20)];
-            assert.ok(near.some(({ sw, act, atk }) => sw === drawn.sw && act === drawn.act && atk === drawn.atk),
-                `${name}: at ${serverMs} ms it is in "${drawn.sw}${drawn.atk}${drawn.act}", and on the server in "${server.sw}${server.atk}${server.act}"`);
+            assert.ok(near.some(({ sw, act, atk, partMs }) => sw === drawn.sw && act === drawn.act && atk === drawn.atk && partMs === drawn.partMs),
+                `${name}: at ${serverMs} ms it is in "${drawn.sw}${drawn.atk}${drawn.act}" of ${drawn.partMs} ms, and on the server in "${server.sw}${server.atk}${server.act}" of ${server.partMs}`);
         });
         assert.ok(compared > 40, name);
         assert.ok(furthest > 10, `${name}: it is never more than ${furthest} px ahead of the server`);
@@ -542,15 +542,20 @@ test('the swing of an attack begins with its press, and not again as the server 
     drawnAt(1050);
     game.attack({ x: 100, y: 300 });
     assert.equal(sent().at(-1).payload.n, 1);
-    drawnAt(1060);
     const hero = game.gameStateManager.gameObjects[PLAYER_ID];
-    assert.equal(hero.shown.sw, 'windup');
-    assert.equal(hero.swingStartMs, 1060);
-    drawnAt(1130);
-    update({ sw: 'windup', ack: 1, ackMs: 1060, endMs: 1200 }, { simTimeMs: 1060 });
+    // The part that shows at a time of the page, and how much of it is over
+    const shownAt = (ms) => {
+        drawnAt(ms);
+        hero.animate(ms, null);
+        return [hero.shown.sw, Number(hero.animation.progress.toFixed(3))];
+    };
+    assert.deepEqual(shownAt(1064), ['windup', 0.1]);
+    assert.deepEqual(shownAt(1120), ['windup', 0.5]);
+    update({ sw: 'windup', ack: 1, ackMs: 1060, endMs: 1200, partMs: 140 }, { simTimeMs: 1060 });
     assert.equal(hero.serverState.sw, 'windup');
-    drawnAt(1140);
-    assert.equal(hero.swingStartMs, 1060);
+    const [part, progress] = shownAt(1134);
+    assert.equal(part, 'windup');
+    assert.ok(Math.abs(progress - 0.6) < 0.15, `${progress} is over`);
 });
 
 // AC2.3, in the whole page: the predicted attack after Q has the times of the next weapon, and after a pickup no more
@@ -658,7 +663,9 @@ test('the pose, the aim and the camera of the own hero follow the prediction, an
     assert.equal(sent().at(-1).payload.direction, 0);
     drawnAt(1150);
     assert.equal(hero.shown.act, 'roll');
-    assert.equal(hero.rollStartMs, 1150);
+    hero.animate(1150, null);
+    assert.equal(hero.animation.part, 'roll');
+    assert.equal(Number(hero.animation.progress.toFixed(3)), 0.125);
     assert.equal(hero.rollFacing, 0, 'east');
     assert.equal(hero.serverState.act, '');
     assert.equal(hero.serverState.x, 100);

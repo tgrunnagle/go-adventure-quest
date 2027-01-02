@@ -72,11 +72,31 @@ object of a type that is not in it is logged and skipped.
 `object_created` and `object_destroyed` call `onCreateAnimation()` and `onDestroyAnimation()` of the object,
 which may return an animation. No class of the quest does.
 
+## Clips ([Animation.js](../../../frontend/public/Animation.js))
+
+A [clip](../README.md#glossary) takes as long as what it shows. Each actor has an `Animation`, which says how far its clip is and draws
+nothing. `GameStateManager.render()` calls `animate()` of every object once for each frame, before it draws.
+
+**Progress** in a [part](../README.md#glossary) is `1 - (endMs - now) / partMs`, from 0 to 1 (`run()`). `now` is the sim time that the page shows, or for
+the own hero the time of the page, as both numbers then come from the [prediction](prediction.md#the-numbers) (`clock()`). Progress never goes back within a part, and a part whose
+end has come holds its last frame until the state, or the prediction, says what is next. So the blow shows when the wind-up is left, and never before.
+Without `partMs`, or before the first sim time, a clip runs on by the time of the page from the first frame that showed the part, with the
+length that is known or a default one. Parts without a length, the strike of a charge and a stagger, have no progress: they are loops or still pictures that end with the state.
+
+| Clip | At a progress |
+|---|---|
+| Wind-up | A weapon that sweeps goes up, fast at first (`raisedShare()`). A bow is fully drawn from 80% on (`isFullyDrawn()`). What a spell makes in front of its caster grows |
+| Recovery | The blade crosses its arc in the first 30%, and comes back to rest in the others (`sweepAt()`). The rings of a taunt and of a nova fade |
+| Roll | The ball turns once (`frameAt()`), and then the crouch lasts for `recover` |
+
+**A walk** goes by the way and not by time (`walk()`): the two frames of a step show for 28 px each, so one cycle is 56 px on the ground (`WALK_CYCLE_PX`) at any speed.
+It runs backwards for an actor that walks more than 90° away from where it looks, and begins anew after a stand.
+
 ## Individual Game Objects
 
 | Class | File | Purpose |
 |-------|------|---------|
-| **HeroGameObject**, **EnemyGameObject** | [ActorGameObject.js](../../../frontend/public/game_objects/ActorGameObject.js) | An actor of [the quest](../backend/quest.md), a figure that stands on its place, looks to one of eight sides and walks in two frames (see How an actor turns below), with its weapon and a health bar. The weapon of a hero is the one of its `wpn` (see Weapons of heroes below). A sword, a club, an axe or a mace goes back in the wind-up (`sw`) and crosses the arc once the blow falls (`weaponAngle()` in Weapons.js). See Lengths and arcs below. It flashes when it is hit. A faint oval shadow on the ground shows its [footprint](../README.md#glossary), also in a roll (`renderGround()`). A dead one is not drawn, and has no shadow. While it attacks, rolls or is staggered it does not turn. The player's own is drawn in the pose that the page [predicts](prediction.md) (`shown`), others in that of `serverState`. A hero is tinted by its player's colour (`playerColor()` in PlayerColor.js, a hue from the player's ID) and has its name above; `drawHud()` shows its player its level with a bar for the way to the next, its health, its stamina and its mana as bars, its kills, the name of its weapon and "You died" at the bottom left. The kinds of enemies are below. |
+| **HeroGameObject**, **EnemyGameObject** | [ActorGameObject.js](../../../frontend/public/game_objects/ActorGameObject.js) | An actor of [the quest](../backend/quest.md), a figure that stands on its place, looks to one of eight sides and walks in two frames (see How an actor turns and [Clips](#clips-animationjs) below), with its weapon and a health bar. The weapon of a hero is the one of its `wpn` (see Weapons of heroes below). A sword, a club, an axe or a mace goes back in the wind-up (`sw`), crosses the arc once the blow falls, and comes back (`weaponAngle()` in Weapons.js). See Lengths and arcs below. It flashes when it is hit. A faint oval shadow on the ground shows its [footprint](../README.md#glossary), also in a roll (`renderGround()`). A dead one is not drawn, and has no shadow. While it attacks, rolls or is staggered it does not turn. The player's own is drawn in the pose that the page [predicts](prediction.md) (`shown`), others in that of `serverState`. A hero is tinted by its player's colour (`playerColor()` in PlayerColor.js, a hue from the player's ID) and has its name above; `drawHud()` shows its player its level with a bar for the way to the next, its health, its stamina and its mana as bars, its kills, the name of its weapon and "You died" at the bottom left. The kinds of enemies are below. |
 | **BoltGameObject** | [BoltGameObject.js](../../../frontend/public/game_objects/BoltGameObject.js) | A bolt, in order with the actors and walls, as high over the ground as its `z` says, or `BODY_HEIGHT_PX` (18) without one, turned to its `dir` on the screen with its tip at the front of the circle that hits. It is as large as its `rad` says and as long as the projection shows its way (`projectedLength()`), and so is its shadow on the ground, straight below it. That of Heavy Shot, with a larger `rad`, has a larger picture (`heavyBolt`), and that of a spell, by its `atk`, one of fire, ice or lightning (`SPELL_LOOKS`). A plain circle until the quest sheet loads. |
 | **ItemGameObject** | [ItemGameObject.js](../../../frontend/public/game_objects/ItemGameObject.js) | An [item](../backend/items.md) that floats a little over the ground, over its shadow. One that a hero holds (`own`) is not drawn. `GameStateManager` calls `drawPrompt()` of the one that the player would pick up (`itemInReach()` in Inventory.js), which writes its name and the key below it: E, or Y while the player aims with a controller. |
 | **CheckpointGameObject** | [CheckpointGameObject.js](../../../frontend/public/game_objects/CheckpointGameObject.js) | A fire. It burns for the player whose hero comes back there (`cp`), and is out for others. |
@@ -96,12 +116,12 @@ the viewer, in the three directions whose pose begins with `Up`.
 
 **Kinds of enemies.** `ENEMY_LOOKS` in ActorGameObject.js has the look of each `kind` that the server
 sends: its sprite, colour, weapon, the sound of its blow and, if it can guard, its shield. An unknown kind looks like a skeleton. Each
-shows its wind-up from the first moment:
+shows its wind-up from the first moments:
 
 | Kind | Weapon | In the wind-up |
 |------|--------|----------------|
 | `skeleton` | Bone club | Raises the club to one side |
-| `archer` | Bow | Points the bow where it will shoot and draws it, fully after `ACTOR_BOW_DRAW_SEC` (0.3 s) |
+| `archer` | Bow | Points the bow where it will shoot and draws it |
 | `brute` | Maul | Lowers its head (`bruteLow`) and holds the maul back, and stays so in the charge (`sw` is `strike`) |
 | `marauder` | Axe | Raises the axe to one side |
 | `hunter` | Bow of its own, violet as its hood | As the archer. Its bolts look like the archer's |
@@ -113,8 +133,7 @@ it fights (`eng`), `drawBossBar()` shows its name, its health in numbers and a b
 (at most `HUD_BOSS_WIDTH_PX`, 420), also when it is off the screen. `drawOverlay()` calls it for every object that has one. The server
 sends the boss to each hero in its hall, wherever it is there.
 
-**Rolls.** While `act` is `roll`, a hero is a ball without a weapon that turns once in four frames, each for
-`HERO_ROLL_FRAME_MS` (100 ms), in the direction where it goes (`heroRollDown0` to `heroRollDown3` and so on). In `recover` it crouches, as
+**Rolls.** While `act` is `roll`, a hero is a ball without a weapon that turns once in four frames, in the direction where it goes (`heroRollDown0` to `heroRollDown3` and so on). In `recover` it crouches, as
 the first frame shows it. The rules are in [Stamina, the dodge roll and the guard](../backend/defence.md).
 
 **The shield** of a shieldbearer is in front of it (the frame `shield`), turned to where it looks, exactly while `act` is
@@ -144,16 +163,15 @@ sim time that the page shows. It is dimmed when it is empty, in the cooldown, wi
 knows of each weapon by its ID: the name, range of damage and attack set that the page shows, its sprite on the
 ground, the reach and arc of its sweep or the range of its bolts, its frame and angle in the hands in each part of an attack, and the sound of its attack. A unit test
 compares the first three, the sweep and the range with the server's `items.json`. An unknown weapon looks like a sword and is called
-by its ID. A hero's bow is fully drawn after `HERO_BOW_DRAW_SEC` (0.12 s), since its wind-up is shorter than
-the archer's.
+by its ID.
 
 **Active skills.** While `atk` names a skill, `SKILL_LOOKS` in Weapons.js changes the pose of the weapon in hand, and says which sound the blow has:
 
 | Skill | Look |
 |---|---|
-| `bash` | The blade goes as far to each side as in a strike, but more slowly |
+| `bash` | As a strike, but more slowly, as its times are longer |
 | `whirl` | The blade goes all the way round |
-| `heavy` | The bow is fully drawn after 0.35 s. Its bolt is larger |
+| `heavy` | As a strike, but more slowly. Its bolt is larger |
 | `volley` | The bow is drawn as for a strike, but tilted. Three bolts leave it |
 | `challenge` | The weapon, of either kind, is raised high (`raisedTo`) |
 | `firebolt`, `fireball` | The weapon, of either kind, is behind the hero (`raisedTo`), and a flame (`cast`) grows in front of it in the wind-up (`drawCast()`) |
@@ -161,7 +179,7 @@ the archer's.
 | `nova` | The weapon, of either kind, is raised far back, and a [ring of ice](effects.md#ice-and-lightning-novaeffectsjs-chaineffectsjs) shows the reach. The blade strikes nobody, so it keeps its length (`sweepOfSkill()` is null for a spell) |
 
 **A taunt.** While a hero uses [Challenge](../backend/progression.md#challenge), a ring on the ground shows how far it reaches (`HeroGameObject.renderGround()`,
-`tauntRadiusOf()`): faint in the wind-up, then bright, and it fades within `HERO_TAUNT_FADE_SEC`. Each enemy that an event
+`tauntRadiusOf()`): faint in the wind-up, then bright, and it fades within the recovery. Each enemy that an event
 `actor_taunted` names has a "!" over its health bar for `ENEMY_TAUNTED_MS`, 1 s (`markTaunted()`).
 
 **The ring of a lock.** The [locked target](input.md#aim-aimjs) of this page's player has a ring on the ground around its footprint,

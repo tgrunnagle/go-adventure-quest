@@ -34,6 +34,7 @@ frontend/
 │   ├── Progression.js              # How experience gives levels, and what attributes and skills give
 │   ├── Inventory.js                # What a hero holds, and the item in its reach
 │   ├── Talk.js                     # The NPC in reach of a hero, and the line of its conversation
+│   ├── Animation.js                # How far the clip of what an actor does is
 │   ├── AnimationsManager.js        # Short-lived visual effects
 │   ├── DefenceEffects.js           # Sparks of a blow that met a guard, and the flash of a parry
 │   ├── ChainEffects.js             # The path of Chain Lightning
@@ -227,6 +228,7 @@ menu](react-app.md#overlay-and-menu)). They connect via a global singleton:
 | Place and pose of the own hero | [Prediction.js](../../../frontend/public/Prediction.js) | `Prediction`, `HeroGameObject.interpPosition()` |
 | Drawn position of all others: snap to the server's, then extrapolate | [GameObject.js](../../../frontend/public/game_objects/GameObject.js) | `interpPosition()` |
 | Drawn direction: the own aim for the current player, else the server's | [GameObject.js](../../../frontend/public/game_objects/GameObject.js) | `interpDirection()` |
+| Frames of an attack, a roll and a walk: how far each clip is | [Animation.js](../../../frontend/public/Animation.js) | `Animation`, `ActorGameObject.animate()` |
 | Aim send decision | [Aim.js](../../../frontend/public/Aim.js) | `shouldSendAim()` |
 | React-game bridge | [GameWrapper.js](../../../frontend/src/components/GameWrapper.js) | `GameWrapper`, the `useEffect` that calls `initGame()` |
 | Create game form | [LandingPage.js](../../../frontend/src/pages/LandingPage.js) | `handleCreateGame()` |

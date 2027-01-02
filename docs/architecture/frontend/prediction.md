@@ -35,13 +35,14 @@ GameModule.js with a number `n`, from 1 after each rejoin, and `Prediction.note(
 into [another zone](protocol.md#into-another-zone) the numbers go on instead: an input that was on its way arrives there with its old one. An
 aim or an action with an item has none.
 
-**Answers.** The state of a hero says how far the server is. These keys change with inputs and moves, not with every tick:
+**Answers.** The state of a hero says how far the server is. These keys change with inputs and moves, not with every tick, and the two of the end are of every actor:
 
 | Key | Meaning |
 |---|---|
 | `ack` | The number of the newest input that has arrived, 0 before the first |
 | `ackMs` | The sim time of the tick that applied it |
 | `endMs` | The sim time at which the part of an attack or a roll, or the stagger, that the hero is in ends, or 0 |
+| `partMs` | How long that part takes in all, or 0 ([when](../backend/defence.md#state-keys-and-event)) |
 | `wait` | The number of the press that waits for that end, for stamina or mana, or for a cooldown, or 0. It is 0 too for one that will be forgotten before |
 
 An input without `n` counts as any other. One whose `n` is not a whole number from 1, or not higher than the last, counts too, but is
@@ -56,6 +57,7 @@ same change there.
 
 **The times of an attack** depend on the weapon, and come with the state of the hero as [`times`](../backend/items.md#weapons-and-attack-sets) (`parseTimes()` in
 Progression.js). The page looks up the weapon, or `<weapon>+<skill>`, when a press begins (`timesOf()`), and begins nothing without an entry. So it needs to know neither the weapon nor the skill by its ID.
+`at()` gives the [clip](objects.md#clips-animationjs) of the own hero the `endMs`, in the time of the page, and the `partMs` of what it predicts.
 An attack keeps the times that it began with, also when `times` changes in it or loses its entry (`Prediction.attack`).
 
 **A change of weapon** is not in the state before the server has answered. So `wantWeapon()` notes each weapon that the player asks for, with Q or in the inventory, and an

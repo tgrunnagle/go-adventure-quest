@@ -519,9 +519,12 @@ test('every sprite is used: each sheet holds frames or is a backdrop, and the cl
         ...['sweep', 'charge'].map(atk => ({ objectType: 'enemy', kind: 'warden', atk })),
     ];
     for (const look of looks) for (const dir of DIRECTIONS) for (const sw of ['', 'windup', 'strike', 'recovery']) {
-        for (const ms of [0, 100, 200, 2000]) for (const dx of [0, 100]) {
-            const Renderer = RENDERERS.get(look.objectType);
-            draw(ctx => new Renderer(heroState('p', { ...look, dir, sw, dx })).render(ctx, clockMs + ms));
+        for (const progress of [0, 0.5, 1]) for (const walkedPx of [0, 14, 42]) {
+            const walk = walkedPx && { dx: 100 * Math.cos(dir), dy: 100 * Math.sin(dir) };
+            const actor = new (RENDERERS.get(look.objectType))(heroState('p', { ...look, dir, sw, ...walk, endMs: 1000 * (1 - progress), partMs: 1000 }));
+            const atMs = actor.clientState.lastUpdateFromServer;
+            for (const ms of [0, 10 * walkedPx]) actor.animate(atMs + ms, 0);
+            draw(ctx => actor.render(ctx, atMs + 10 * walkedPx));
         }
     }
     for (const act of ['guard', 'stagger']) for (const ms of [0, 150]) {
@@ -531,9 +534,9 @@ test('every sprite is used: each sheet holds frames or is a backdrop, and the cl
     // In the middle of each frame, as at its edge a rounding error decides which one shows
     for (const dir of DIRECTIONS) for (const ms of [50, 150, 250, 350]) {
         const roller = new HeroGameObject(heroState('p'));
-        roller.setServerState(heroState('p', { act: 'roll', dx: 270 * Math.cos(dir), dy: 270 * Math.sin(dir) }));
-        roller.rollStartMs = clockMs;
-        draw(ctx => roller.render(ctx, clockMs + ms));
+        roller.setServerState(heroState('p', { act: 'roll', dx: 270 * Math.cos(dir), dy: 270 * Math.sin(dir), endMs: 400, partMs: 400 }));
+        roller.animate(clockMs, ms);
+        draw(ctx => roller.render(ctx, clockMs));
     }
     // The rest of what lies on the ground, flies and burns
     draw(ctx => new (RENDERERS.get('bolt'))(boltState('b')).render(ctx, clockMs));

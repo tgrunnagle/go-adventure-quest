@@ -81,6 +81,12 @@ export class GameObject {
         return { x: this.serverState.x, y: this.serverState.y };
     }
 
+    // Brings its animation up to a time of the page, before it is drawn. simMs is the time of the sim clock that the page shows
+    // then, or null before the first update
+    animate(timestamp, simMs) {
+        return;
+    }
+
     // The three parts of drawing it, each where project() puts its place: what lies flat on the ground, what stands there
     // and is behind whatever is nearer to the viewer, and what is over everything. viewer is the object of
     // this page's player, or undefined for a spectator. Texts are drawn gamePxPerOverlayPx times as large, in game
