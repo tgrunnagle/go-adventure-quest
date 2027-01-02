@@ -1,93 +1,10 @@
-// The actors of the quest as small solid models, and the renderer that turns a model into a picture. So one model gives
-// the pictures of all directions, with the light always from the same side. generate-quest-art.js puts them on the sheet.
-//
-// A model is a list of balls and limbs. Its places are [forward, right, up] in game pixels, from the point between its
-// feet, where right is the right hand of the actor.
-const { Picture } = require('./pixel-art');
-
-const OUTLINE = '#0c0e13';
-// The moon is behind the viewer's left shoulder: [right, towards the viewer, up] on the screen
-const MOON = [-0.55, 0.3, 0.78];
-const RIM = '#c4d2e4'; // of an edge that the moon hits
-// From when on a surface turned to the moon by this much (the cosine) is lit, and has its plain colour
-const LIT = 0.45;
-const PLAIN = 0.05;
+// The enemies and the NPCs of the quest as small solid models (see solids.js), so that one model gives the pictures of all
+// directions. generate-quest-art.js puts them on the sheet. The hero, which takes poses, is in hero.js
+const { OUTLINE, ball, limb, render } = require('./solids');
 
 // The directions that are drawn, as the turn from looking at the viewer to looking to the right, and on to the back
 const DEGREES = { Down: 0, DownSide: 45, Side: 90, UpSide: 135, Up: 180 };
-
-// A ball with a radius for each axis. Of both shapes, cut(place) leaves out a part, and paint(place) may name another
-// material for a place
-const ball = (material, middle, radii, extra) => ({ material, middle, radii, ...extra });
-// A round limb from one place to another, with the radius at each end
-const limb = (material, from, to, fromRadius, toRadius = fromRadius, extra) => ({ material, from, to, fromRadius, toRadius, ...extra });
-
-// Where the surface next to a place inside of a shape looks, or null for a place outside of it
-function surfaceAt({ middle, radii, from, to, fromRadius, toRadius }, [f, r, u]) {
-    if (radii) {
-        const [x, y, z] = [(f - middle[0]) / radii[0], (r - middle[1]) / radii[1], (u - middle[2]) / radii[2]];
-        return x * x + y * y + z * z > 1 ? null : [x / radii[0], y / radii[1], z / radii[2]];
-    }
-    const [wayF, wayR, wayU] = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
-    const [x, y, z] = [f - from[0], r - from[1], u - from[2]];
-    const share = Math.max(0, Math.min(1, (x * wayF + y * wayR + z * wayU) / (wayF * wayF + wayR * wayR + wayU * wayU)));
-    const out = [x - share * wayF, y - share * wayR, z - share * wayU];
-    const radius = fromRadius + (toRadius - fromRadius) * share;
-    return out[0] * out[0] + out[1] * out[1] + out[2] * out[2] > radius * radius ? null : out;
-}
-
-// Renders a model into a picture of width by height, whose place [0, 0, 0] is in the middle and up px over the lower edge.
-// scale is how many pixels a unit of the model gets. pitch turns it head over heels, around that place. materials has
-// { lit, plain, dark } for each name, or { glow } for one that has the same colour in any light. Returns { base, tint }: the
-// pixels of materials with isTint, which the client gives the colour of a player, are in a picture of their own
-function render(model, materials, { width, height, up, pose, scale = 1, pitch = 0 }) {
-    const turn = DEGREES[pose] * Math.PI / 180;
-    const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
-    const [cosPitch, sinPitch] = [Math.cos(pitch), Math.sin(pitch)];
-    // From [right, towards the viewer, up] on the screen to [forward, right, up] in the model
-    const toModel = (place) => {
-        const [x, near, z] = place.map(value => value / scale);
-        const [f, r] = [cos * near + sin * x, sin * near - cos * x];
-        return [cosPitch * f - sinPitch * z, r, sinPitch * f + cosPitch * z];
-    };
-    const moon = toModel(MOON.map(value => value * scale));
-    const reach = Math.max(width, height) * 0.75;
-
-    // The nearest surface at each pixel. A way over the ground to the viewer is half as long on the screen
-    const lookAt = (column, row) => {
-        for (let near = reach; near > -reach; near -= 0.25) {
-            const place = toModel([column + 0.5 - width / 2, near, near / 2 + height - up - row - 0.5]);
-            let hit = null;
-            for (const shape of model) {
-                const out = surfaceAt(shape, place);
-                if (out && !shape.cut?.(place)) hit = { out, material: shape.paint?.(place) ?? shape.material };
-            }
-            if (!hit) continue;
-            const light = hit.out.reduce((sum, value, i) => sum + value * moon[i], 0) / (Math.hypot(...hit.out) || 1);
-            return { near, light, material: hit.material };
-        }
-        return null;
-    };
-    const seen = Array.from({ length: height }, (_, row) => Array.from({ length: width }, (_, column) => lookAt(column, row)));
-
-    const [base, tint, outlined] = Array.from({ length: 3 }, () => new Picture(width, height));
-    seen.forEach((line, row) => line.forEach((hit, column) => {
-        if (!hit) return;
-        outlined.set(column, row, OUTLINE);
-        const { lit, plain, dark, glow, isTint } = materials[hit.material];
-        const [above, left, ...others] = [[0, -1], [-1, 0], [0, 1], [1, 0]].map(([x, y]) => seen[row + y]?.[column + x]);
-        // Beside something that is much nearer it is in shade
-        const isShaded = [above, left, ...others].some(other => other && other.near - hit.near > 2.6);
-        const isRim = !glow && !isShaded && (!above || !left) && hit.light > 0.3;
-        const color = isRim ? RIM : isShaded || hit.light <= PLAIN ? dark : hit.light > LIT ? lit : plain;
-        (isTint && !isRim ? tint : base).set(column, row, glow ?? color);
-    }));
-    outlined.outline(OUTLINE);
-    for (let row = 0; row < height; row++) for (let column = 0; column < width; column++) {
-        if (outlined.isSet(column, row) && !seen[row][column]) base.set(column, row, OUTLINE);
-    }
-    return { base, tint };
-}
+const turnOf = (pose) => [Math.cos(DEGREES[pose] * Math.PI / 180), Math.sin(DEGREES[pose] * Math.PI / 180)];
 
 // ------------------------------------------------------------------- figures
 
@@ -534,7 +451,7 @@ const NPCS = {
 };
 const drawNPC = (name, { w: width, h: height }) => {
     const { materials, model, pose } = NPCS[name];
-    return render(model, materials, { width, height, up: 5, pose, scale: 0.94 }).base;
+    return render(model, materials, { width, height, up: 5, turn: turnOf(pose), scale: 0.94 }).base;
 };
 
 // By the names of their frames, with where the ground is and how large a unit is (see render()), so that each fills its frame. The brute has one more, with its head down, and the Warden one that is bent forward
@@ -554,11 +471,11 @@ const FIGURES = {
 // The pictures of a figure in a pose and a step, as { base, tint }, of the size of a frame
 function drawFigure(name, pose, step, { w: width, h: height }) {
     const { materials, model, up = 4.5, scale = 0.94 } = FIGURES[name];
-    return render(model(step), materials, { width, height, up, pose, scale });
+    return render(model(step), materials, { width, height, up, turn: turnOf(pose), scale });
 }
 
 // Those of the hero in a roll, after some quarters of a turn forward
 const drawRoll = (pose, quarters, { w: width, h: height }) => (
-    render(HERO_ROLLED, HERO, { width, height, up: height / 2, pose, pitch: quarters * Math.PI / 2 }));
+    render(HERO_ROLLED, HERO, { width, height, up: height / 2, turn: turnOf(pose), pitch: quarters * Math.PI / 2 }));
 
 module.exports = { FIGURES, NPCS, OUTLINE, drawFigure, drawNPC, drawRoll };
