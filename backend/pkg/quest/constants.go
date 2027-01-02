@@ -73,6 +73,8 @@ const (
 	StateWait  = "wait"
 	// StateCheckpoint is the ID of the checkpoint where a hero comes back to life, "" for the start
 	StateCheckpoint = "cp"
+	// StateFires are the IDs of the checkpoints that a hero has touched, in all zones (see Actor.firesText)
+	StateFires = "fires"
 	// StateWeapon is the weapon of a hero, as items.json names it, and StateEquipped the ID of the item
 	// that it is, "" for the default weapon
 	StateWeapon   = "wpn"

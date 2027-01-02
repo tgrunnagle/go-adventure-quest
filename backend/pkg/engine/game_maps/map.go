@@ -1,6 +1,8 @@
 package game_maps
 
 import (
+	"fmt"
+
 	"go-ws-server/pkg/engine/constants"
 	"go-ws-server/pkg/engine/game_objects"
 	"go-ws-server/pkg/engine/geo"
@@ -131,6 +133,12 @@ func (m *BaseMap) GetMarks(cell byte) []Mark {
 		}
 	}
 	return marks
+}
+
+// MarkID returns the ID of the object of a kind, such as an item, that a game puts at a cell of a map, with what
+// Map.GetIDPrefix returns.
+func MarkID(kind, idPrefix string, column, row int) string {
+	return fmt.Sprintf("%s-%s%d-%d", kind, idPrefix, column, row)
 }
 
 // cellCenter returns the middle of a cell in pixels.

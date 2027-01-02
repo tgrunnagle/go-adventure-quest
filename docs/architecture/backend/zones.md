@@ -32,7 +32,7 @@ without a database, and also the only room of a training game.
 |---|---|
 | Code, password, name, `scriptedEnemies`, the map it began with | A room with an ID, a tick loop and a sim clock |
 | Its members, at most 16 in all zones together | The members that are in it, and the ones that see each other |
-| For each [hero](worlds.md#whose-hero-it-is) its items, its weapon, its experience, its attributes, its skills, and its checkpoint with the zone of it | The items on its ground, its enemies, its bolts and its gates, and which [bosses](boss.md) have left their weapon |
+| For each [hero](worlds.md#whose-hero-it-is) its items, its weapon, its experience, its attributes, its skills, its checkpoint and all [fires](#travel) that it has touched, with their zones | The items on its ground, its enemies, its bolts and its gates, and which [bosses](boss.md) have left their weapon |
 | The newest saved state of every zone and hero, and the revision | A [game master](game-master.md#game-master) of its own |
 
 - All zones open together when a world is made or wakes, and close together when nobody is in any of them. So a
@@ -68,6 +68,12 @@ room each is an object of type `passage`, with the place and, as `name`, the nam
   those again.
 - A dead hero comes to life at its checkpoint, or at the start of the first zone. If that is in another zone, it goes there
   when its time has come, with its statistics.
+
+## Travel
+
+A **fire** is a checkpoint. A hero keeps every one that it has touched, in all zones (`Actor.fires`, [fires.go](../../../backend/pkg/quest/fires.go)), and has
+their IDs as the state key `fires`, in the order in which it first touched them. They are [saved](worlds.md#what-is-saved) with it, and its checkpoint is always
+among them. `Room.ZoneMaps()` gives the rules the maps of the other zones, by which they know which fires there are.
 
 ## Gates
 

@@ -105,6 +105,9 @@ type Actor struct {
 
 	// checkpoint is where a hero comes back to life, or nil for the start of the world. It may be in another zone
 	checkpoint *Checkpoint
+	// fires are all checkpoints that a hero has touched, also in other zones, in the order in which it first did. Its
+	// checkpoint is among them
+	fires []fire
 	// xp is the experience of a hero in all, from which its level follows (see progression.go)
 	xp int
 	// spent are the attribute points of a hero that it has spent, by the places of the attributes in the file, and
@@ -304,6 +307,7 @@ func (a *Actor) publish() bool {
 			next[StateGoal] = a.goal
 		}
 		next[StateCheckpoint] = checkpoint
+		next[StateFires] = a.firesText()
 		next[StateWeapon] = a.weapon().ID
 		next[StateEquipped] = ""
 		if a.equipped != nil {

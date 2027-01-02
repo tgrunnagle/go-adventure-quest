@@ -16,6 +16,14 @@ type MapInfo struct {
 	Theme string `json:"theme"`
 	// Layout is the whole map, a row of cells per string: 'B' for a block and '.' for open space
 	Layout []string `json:"layout"`
+	// Fires are the checkpoints of the map that have a name
+	Fires []FireInfo `json:"fires"`
+}
+
+// FireInfo is a checkpoint of a map. Heroes have its ID in their state.
+type FireInfo struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }
 
 type GetMapsResponse struct {

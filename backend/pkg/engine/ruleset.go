@@ -177,6 +177,9 @@ type Room interface {
 	Passages() []game_maps.Passage
 	// FirstMap returns the map of the first zone of the room's world, where players start.
 	FirstMap() game_maps.MapType
+	// ZoneMaps returns the maps of all zones of the room's world, the room's own among them. They must not be changed.
+	// While the rules are made, the zones that come after the room are still missing.
+	ZoneMaps() []game_maps.Map
 	// SavedZones returns what the rules of each zone of the room's world last saved, the room's own among them, by
 	// their maps, with a number that grows each time that a zone saves something else, and never with what players have.
 	// The map is the caller's, and the states must not be changed. There are none in a training room, and for a game

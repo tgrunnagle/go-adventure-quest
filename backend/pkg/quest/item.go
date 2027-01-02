@@ -1,7 +1,6 @@
 package quest
 
 import (
-	"fmt"
 	"slices"
 
 	"go-ws-server/pkg/engine"
@@ -90,7 +89,7 @@ func (r *rules) placeItems() {
 // markID returns the ID of the object of a kind, such as an item, that a map has at a mark. No two maps of a world
 // give the same.
 func markID(gameMap game_maps.Map, kind string, mark game_maps.Mark) string {
-	return fmt.Sprintf("%s-%s%d-%d", kind, gameMap.GetIDPrefix(), mark.Column, mark.Row)
+	return game_maps.MarkID(kind, gameMap.GetIDPrefix(), mark.Column, mark.Row)
 }
 
 // applyItemAction does what a hero wants with an item, if anything, unless it cannot.

@@ -43,6 +43,7 @@ type is the name of its JSON file without the extension. The metadata (`MapMetad
 - `passages`: the ways to other maps (see below).
 - `gates`: walls that a hero can open (see below).
 - `hall`: where a boss stays (see below).
+- `fires`: the names of the checkpoints (see below).
 - `id_prefix`: what goes into the IDs of the items, checkpoints, enemies, gates and NPCs of the map (see below).
 
 Layout format: 'B' = block, '.' or any other character = empty. A game can give other characters a
@@ -72,6 +73,17 @@ map opens it, such as `warden`. The Crypt has:
 `Catalog.Load()` refuses a map with a gate without an ID of its own, whose cells are not open or fill no rectangle, or whose
 lever is in a block or in the gate, or that has both a lever and a boss or neither (`buildGates()`). That the boss is on the map is checked by `TestShippedMaps`.
 
+### Fires
+
+An entry of `fires` has the `cell` of a checkpoint and its `name`, which players see when they choose where to [travel](zones.md#travel). The Vale has:
+
+```json
+{"cell": {"x": 8, "y": 8}, "name": "The Camp"}
+```
+
+`GET /api/maps` lists them in the order of the file, each with the ID of its checkpoint (`MapMetadata.FireID()`). `TestShippedMaps` checks that every
+checkpoint has exactly one name, which no other of its map has.
+
 ### The hall of a boss
 
 `hall` is a rectangle of cells, in which a [boss](boss.md#the-hall) stays and fights (`Map.GetHall()`). The Crypt has:
@@ -87,7 +99,7 @@ lever is in a block or in the gate, or that has both a lever and a boss or neith
 Items, checkpoints and enemies have the ID of their cell, such as `item-16-13`, and on a map with an `id_prefix` that too, such as
 `item-moor-61-39`, so that no two zones of a world share one. Saved worlds have these IDs. So on a map that has been
 released, **never move or remove a cell of an item or a checkpoint, and never change the `id_prefix`**: worlds that have the item or a hero with that checkpoint could
-not be opened any more. New ones may be added, but a world that has the zone already does not get a new item.
+not be opened any more. New ones may be added, a checkpoint with its [name](#fires), but a world that has the zone already does not get a new item.
 The ID of a gate, such as `gate-crypt-way-back`, is saved while it is open, unless it has a boss. A gate may go: worlds that had it open leave it out.
 The ID of an [NPC](npcs.md#state) has the `id_prefix` too, but its `id` in the file in place of its cell. It is not saved, so an NPC may move or go.
 

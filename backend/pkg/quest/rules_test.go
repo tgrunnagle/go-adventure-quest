@@ -74,6 +74,8 @@ type testRoom struct {
 	// passages are those that lead anywhere, and first is the first map of the world if it is not this one
 	passages []game_maps.Passage
 	first    game_maps.MapType
+	// otherMaps are those of the other zones of the world
+	otherMaps []game_maps.Map
 	// savedZones and zonesRevision are what SavedZones returns
 	savedZones    map[game_maps.MapType]json.RawMessage
 	zonesRevision int64
@@ -115,6 +117,7 @@ func (r *testRoom) Clock() game_objects.Clock                { return r.clock }
 func (r *testRoom) Map() game_maps.Map                       { return r.gameMap }
 func (r *testRoom) Passages() []game_maps.Passage            { return r.passages }
 func (r *testRoom) FirstMap() game_maps.MapType              { return cmp.Or(r.first, r.gameMap.GetType()) }
+func (r *testRoom) ZoneMaps() []game_maps.Map                { return append(r.otherMaps, r.gameMap) }
 func (r *testRoom) Intn(n int) int                           { return r.random.Intn(n) }
 func (r *testRoom) Objects() []game_objects.GameObject       { return r.objects }
 func (r *testRoom) AddObject(object game_objects.GameObject) { r.objects = append(r.objects, object) }
@@ -768,6 +771,10 @@ func TestShippedMaps(t *testing.T) {
 	if !slices.Equal(slices.Sorted(slices.Values(shipped)), []string{string(MapArena), string(MapCrypt), string(MapMoor), string(MapRuins), string(MapVale)}) {
 		t.Fatalf("the maps are %v", shipped)
 	}
+	metadata, err := maps.Metadata()
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, name := range shipped {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -778,6 +785,11 @@ func TestShippedMaps(t *testing.T) {
 			}
 			room := roomOn(t, engine.Options{}, gameMap)
 			checkClosed(t, room)
+			if i := slices.IndexFunc(metadata, func(md *game_maps.MapMetadata) bool { return md.MapType == mapType }); i < 0 {
+				t.Error("the map has no metadata")
+			} else {
+				checkFires(t, room, metadata[i])
+			}
 			if gates := gatesWithoutBoss(room); len(gates) != 0 {
 				t.Errorf("the boss of the gates %v is not on the map", gates)
 			}

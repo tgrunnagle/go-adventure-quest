@@ -8,6 +8,10 @@
   "view_size": {"x": 128, "y": 90},
   "screen_size": {"x": 40, "y": 30},
   "id_prefix": "crypt",
+  "fires": [
+    {"cell": {"x": 46, "y": 23}, "name": "The First Hall"},
+    {"cell": {"x": 42, "y": 40}, "name": "The Warden's Door"}
+  ],
   "passages": [
     {"id": "moor", "cell": {"x": 41, "y": 19}, "to": {"map": "moor", "passage": "crypt"}, "arrival": {"x": 44, "y": 19}}
   ],

@@ -57,6 +57,8 @@ type rules struct {
 	// zonesRevision the number of the saved zones that they were read from (see readFallen)
 	fallenElsewhere []string
 	zonesRevision   int64
+	// worldFires are the checkpoints of all zones of the world, or nil before they are read (see isFire)
+	worldFires map[fire]bool
 	// zoneChanged is whether what SaveZone returns has changed since the last Save
 	zoneChanged bool
 }
@@ -116,7 +118,7 @@ func (r *rules) NewPlayer(join engine.Join) game_objects.GameObject {
 	hero.username, hero.account = join.Username, join.Account
 	hero.dir, hero.aim = math.Pi/2, math.Pi/2
 	saved := r.readSaved(join.Saved)
-	hero.checkpoint = r.savedCheckpoint(saved)
+	hero.checkpoint, hero.fires = r.savedCheckpoint(saved), r.savedFires(saved)
 	hero.xp, hero.spent, hero.ranks = saved.XP, saved.Attributes.spent(), saved.Skills.ranks()
 	hero.slots = readSlots(saved.Slots)
 	// The cooldowns that ran as it left. A hero that comes from another zone has its cooldowns in its luggage (see unpack)
@@ -584,11 +586,14 @@ func (r *rules) returnToLife(a *Actor, now time.Time) {
 	r.place(a)
 }
 
+// touchCheckpoint makes the checkpoint that a hero is at the one where it comes back to life, and one of the fires that it
+// has touched.
 func (r *rules) touchCheckpoint(hero *Actor) {
 	touched := hero.checkpoint
 	for _, checkpoint := range r.checkpoints {
 		if hero.distanceTo(checkpoint.x, checkpoint.y) <= CheckpointTouchPx {
 			touched = checkpoint
+			hero.touchFire(fireOf(checkpoint))
 		}
 	}
 	if touched != hero.checkpoint {
@@ -683,7 +688,7 @@ func (r *rules) Reset() {
 		a.dead = true
 		a.dir, a.aim = math.Pi/2, math.Pi/2
 		a.stats = actorStats{}
-		a.checkpoint = nil
+		a.checkpoint, a.fires = nil, nil
 		a.hasChanged = true
 	}
 	for _, a := range r.actors {

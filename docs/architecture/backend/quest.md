@@ -36,6 +36,7 @@ can [control its enemies](enemy-control.md).
 | [boss.go](boss.md) | The script of the Warden, a boss, its hall, and what it leaves |
 | [paths.go](../../../backend/pkg/quest/paths.go) | [Path finding](enemies.md#path-finding) for script-only enemies |
 | [passage.go](../../../backend/pkg/quest/passage.go) | The [passages](zones.md#passages), and what a hero takes along |
+| [fires.go](../../../backend/pkg/quest/fires.go) | The [fires](zones.md#travel) that a hero has touched |
 | [gate.go](../../../backend/pkg/quest/gate.go) | The [gates](zones.md#gates), their levers and their bosses |
 | [story.go, story.json](main-quest.md) | The main quest |
 | [npcs.go, npcs/](npcs.md) | The NPCs and their conversations |
@@ -108,7 +109,7 @@ client](../frontend/objects.md#individual-game-objects), but no rule.
   enemy but a [boss](boss.md#what-it-leaves) returns to its home, a hero to its checkpoint, both with full health, stamina and mana, which for a hero follow from its [attributes](progression.md#attributes) and [skills](progression.md#skills).
 - **Checkpoints.** A hero that comes within 36 px of a checkpoint returns there from then on. Until it
   has touched one it returns to the start of the map, in a world of several [zones](zones.md) to that of the first. Several heroes at one place stand around it.
-- **Leaving.** A player that leaves keeps its checkpoint, its items, its [experience, its attributes and its skills](progression.md) for its account or username
+- **Leaving.** A player that leaves keeps its checkpoint, its [fires](zones.md#travel), its items, its [experience, its attributes and its skills](progression.md) for its account or username
   ([items](items.md#death-leaving-and-reset)). Its statistics go.
 
 ## Attack mechanics
@@ -175,6 +176,7 @@ type `hero` or `enemy`) has:
 | `atk`, `cd`, `bar`, `mp`, `mmp` | Heroes only: the active skill that it uses now, when its cooldowns end, its slots and its mana now and at most ([keys](progression.md#state-keys)) |
 | `talk`, `goal` | Heroes only: its [conversation](npcs.md#state) and its [goal](main-quest.md#the-goal) |
 | `cp` | Heroes only: the ID of its checkpoint, empty for the start |
+| `fires` | Heroes only: the IDs of all [fires](zones.md#travel) that it has touched, as one text with commas |
 | `wpn`, `eq` | Heroes only: its weapon, and the ID of the item that it is ([items](items.md#items)) |
 
 A `bolt` has `id`, `x`, `y`, `dx`, `dy`, `dir`, `rad`, the `fac` of its shooter, `atk`, its skill or empty, and `z`, only how high it is drawn. A `checkpoint` has `id`,
