@@ -136,18 +136,24 @@ func TestTravel_EndsWhatItDoes(t *testing.T) {
 	itemIs(t, "dropped before the travel", bow, westX-CheckpointTouchPx, fireY, "")
 }
 
-// A hero can travel on from every place where heroes arrive at a fire, whichever of them are taken.
-func TestTravel_FromEveryArrival(t *testing.T) {
+// A hero touches a fire, and can travel from it, at all eight places of the first ring in which heroes arrive there. At some
+// of them rounding makes the distance to this fire a bit more than 36 px.
+func TestTravel_FromTheFirstRing(t *testing.T) {
 	t.Parallel()
-	room := travelRoom(t, false, nil)
-	// The cell of the camp of the Vale, at which the distance of a diagonal place is rounded up
-	checkpoint := newCheckpoint("test", "camp", 170, 170)
-	hero := room.join("ann")
 	for i := range 8 {
-		angle := float64(i) * math.Pi / 4
-		room.put(hero, checkpoint.x+SpawnSpacingPx*math.Cos(angle), checkpoint.y+SpawnSpacingPx*math.Sin(angle))
-		if !hero.isBeside(checkpoint) {
-			t.Errorf("at the angle %d/4 pi the hero is not beside the fire, but %v px from it", i, hero.distanceTo(checkpoint.x, checkpoint.y))
+		room := travelRoom(t, false, nil)
+		hero := room.join("ann")
+		hero.fires = []fire{{"test", eastFire}}
+		angle := 2 * math.Pi * float64(i) / 8
+		room.put(hero, westX+SpawnSpacingPx*math.Cos(angle), fireY+SpawnSpacingPx*math.Sin(angle))
+		room.run(tick)
+		if got := hero.GetState()[StateCheckpoint]; got != westFire {
+			t.Errorf("at place %d the hero has the checkpoint %v, want the west fire", i, got)
+		}
+		room.travel(hero, eastFire)
+		room.run(tick)
+		if hero.distanceTo(eastX, fireY) > SpawnSpacingPx+1 {
+			t.Errorf("from place %d the hero is at (%v, %v), want beside the east fire", i, hero.x, hero.y)
 		}
 	}
 }

@@ -2,7 +2,7 @@ import { Constants } from './Constants.js';
 
 const distanceTo = (hero, { serverState: { x, y } }) => Math.hypot(x - hero.serverState.x, y - hero.serverState.y);
 
-// Heroes come to life and arrive as far from a fire as the reach, so this leaves room for how such a place is rounded
+// The first ring of places where heroes arrive at a fire is as far away as the reach, so this leaves room for rounding
 const ROUNDING_PX = 1e-6;
 
 // The fire beside which a hero can travel, or null: the nearest in reach, if the hero lives and has touched another one

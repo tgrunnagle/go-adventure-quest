@@ -18,8 +18,8 @@ func fireOf(c *Checkpoint) fire {
 	return fire{zone: c.zone, id: c.GetID()}
 }
 
-// isBeside reports whether a hero is near enough to a checkpoint to touch it and to travel from it. That is as far away as
-// heroes come to life there (SpawnSpacingPx), so it leaves room for how such a place is rounded.
+// isBeside reports whether a hero is near enough to a checkpoint to touch it and to travel from it. The first ring
+// of places where heroes come to life there is as far away (SpawnSpacingPx), so this leaves room for how they are rounded.
 func (a *Actor) isBeside(c *Checkpoint) bool {
 	const roundingPx = 1e-6
 	return a.distanceTo(c.x, c.y) <= CheckpointTouchPx+roundingPx
