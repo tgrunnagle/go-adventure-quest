@@ -5,7 +5,7 @@
   "layout_file": "crypt_layout.txt",
   "origin_index": {"x": 0, "y": 0},
   "spawn_indices": [{"x": 44, "y": 19}],
-  "view_size": {"x": 128, "y": 90},
+  "view_size": {"x": 128, "y": 103},
   "screen_size": {"x": 40, "y": 30},
   "id_prefix": "crypt",
   "fires": [
@@ -13,10 +13,12 @@
     {"cell": {"x": 42, "y": 40}, "name": "The Warden's Door"}
   ],
   "passages": [
-    {"id": "moor", "cell": {"x": 41, "y": 19}, "to": {"map": "moor", "passage": "crypt"}, "arrival": {"x": 44, "y": 19}}
+    {"id": "moor", "cell": {"x": 41, "y": 19}, "to": {"map": "moor", "passage": "crypt"}, "arrival": {"x": 44, "y": 19}},
+    {"id": "parish", "cell": {"x": 35, "y": 97}, "to": {"map": "parish", "passage": "crypt"}, "arrival": {"x": 31, "y": 97}}
   ],
   "gates": [
-    {"id": "way-back", "cells": [{"x": 45, "y": 33}, {"x": 46, "y": 33}, {"x": 47, "y": 33}], "lever": {"x": 43, "y": 36}}
+    {"id": "way-back", "cells": [{"x": 45, "y": 33}, {"x": 46, "y": 33}, {"x": 47, "y": 33}], "lever": {"x": 43, "y": 36}},
+    {"id": "way-on", "cells": [{"x": 26, "y": 89}, {"x": 27, "y": 89}, {"x": 28, "y": 89}], "boss": "warden"}
   ],
   "hall": {"x": 1, "y": 47, "width": 54, "height": 42}
 }

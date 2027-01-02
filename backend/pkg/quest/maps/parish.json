@@ -12,5 +12,8 @@
     {"cell": {"x": 10, "y": 8}, "name": "The Lychgate"},
     {"cell": {"x": 59, "y": 73}, "name": "The Bell Green"}
   ],
+  "passages": [
+    {"id": "crypt", "cell": {"x": 3, "y": 5}, "to": {"map": "crypt", "passage": "parish"}, "arrival": {"x": 6, "y": 5}}
+  ],
   "hall": {"x": 69, "y": 55, "width": 50, "height": 34}
 }

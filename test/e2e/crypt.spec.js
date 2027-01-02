@@ -7,7 +7,7 @@ import {
 
 // Tests of #66: the Crypt behind the Moor, and its gate, which stays open once a hero has come to its lever
 
-const CRYPT = { x: 2560, y: 1800 };
+const CRYPT = { x: 2560, y: 2060 };
 const GATE = 'gate-crypt-way-back';
 // The gate is in the way south out of the first room, from y = 660 to 680. The south wall of the room is at y = 640
 const SOUTH_WALL = 640;

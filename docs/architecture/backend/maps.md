@@ -115,14 +115,15 @@ The [quest](quest.md) ships six maps, drawn with the theme `vale`, but for the C
   3 brutes and 2 each of shieldbearers, marauders and hunters), three checkpoints, a longsword and a bow. The passage to the Vale is at its east edge, between two walls, where no enemy sees
   who arrives. The passage to the Crypt is at the same edge in the north. A way around the whole edge of the map, past both, is out of sight of every enemy.
   South of the start a pocket of blocks, open to the west, is the dead end with the [broken cart](npcs.md#the-files).
-- `crypt`, of 128×90 cells (2560×1800 px) with a screen of 40×30 cells and the theme `crypt`: rooms and halls with ways between them, and
+- `crypt`, of 128×103 cells (2560×2060 px) with a screen of 40×30 cells and the theme `crypt`: rooms and halls with ways between them, and
   19 enemies (5 skeletons, 3 archers, 2 each of brutes and shieldbearers, 3 each of marauders and hunters, and the Warden). The first room has the passage to the Moor and a fire. The way
   to the second fire, deep inside, leads through four halls. A [gate](zones.md#gates) with its lever
   on the side of the second fire joins the two rooms, and makes that way less than a third as long. The longsword and the bow lie in two halls off the way, beyond the first hall.
   Behind the second fire is the hall of the [Warden](boss.md), of 54×42 cells with nothing else in it.
+  A gate in its south wall opens as he falls, and behind that is a room with the passage to the Parish.
 - `parish`, the Drowned Parish, of 120×90 cells (2400×1800 px) with a screen of 40×30 cells and the theme `parish`: squares with houses, which are blocks, joined by
   causeways three cells wide, on which a hero can hardly step out of the way of a charge. The water is only [drawn](../frontend/rendering.md#ground-blocklayerjs), and slows nobody. It has
-  20 enemies (5 shieldbearers, more than any other map, 6 skeletons, 2 each of archers, hunters, marauders and brutes, and Mother Osk). One arrives in the north-west, in sight of the first fire.
+  20 enemies (5 shieldbearers, more than any other map, 6 skeletons, 2 each of archers, hunters, marauders and brutes, and Mother Osk). The passage to the Crypt is in the north-west, in sight of the first fire.
   The second fire is in the last square before the hall of [Mother Osk](boss.md), of 50×34 cells in the south-east. Off the way between them are the square in the north-east with the longsword, that in the
   south-west with the bow, and those in the west and in the east, where brutes wait.
 - `arena`, of 40×30 cells (800×600 px), so one screen: some cover, a longsword and a bow beside the start,

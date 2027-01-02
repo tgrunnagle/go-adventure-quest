@@ -158,7 +158,7 @@ func checkGate(t *testing.T, gate string, open func(room *testRoom, hero *Actor)
 const wardenGate = `{"id": "gap", "cells": [{"x": 20, "y": 9}, {"x": 20, "y": 10}, {"x": 20, "y": 11}], "boss": "warden"}`
 
 // AC3.1: a gate with a boss is a wall until that falls, and open from that tick on. No hero opens it, it stays open when the
-// boss is back, and a reset closes it. no e2e because no shipped map has one yet.
+// boss is back, and a reset closes it. no e2e because it needs exact ticks; TestShippedMaps_WayToParish has the one that is shipped.
 func TestGate_OpensAsBossFalls(t *testing.T) {
 	t.Parallel()
 	t.Run("what it stops", func(t *testing.T) {

@@ -1017,6 +1017,12 @@ func TestShippedMaps_Zones(t *testing.T) {
 					homes[object.GetID()] = zone
 				}
 				// The start of a map that is not the first is where one comes in, so all ways begin at a passage
+				// Gates with a lever stay closed, and those of a boss are open, as they are once it has fallen
+				for _, gate := range room.rules.gates {
+					room.rules.bossesLeft = append(room.rules.bossesLeft, gate.boss)
+				}
+				room.rules.openBossGates()
+				hall := gameMap.GetHall()
 				reached := walkable(room, func(place) bool { return true })
 				for _, passage := range gameMap.GetPassages() {
 					passages[zone][passage.ID] = passage
@@ -1027,6 +1033,9 @@ func TestShippedMaps_Zones(t *testing.T) {
 					}
 					if math.Hypot(passage.Arrival.X-passage.Center.X, passage.Arrival.Y-passage.Center.Y) <= PassageTouchPx {
 						t.Errorf("one comes in on the passage %s of %s", passage.ID, zone)
+					}
+					if hall != nil && hall.Contains(passage.Arrival.X, passage.Arrival.Y) {
+						t.Errorf("one comes in through %s of %s in the hall of a boss", passage.ID, zone)
 					}
 					for _, a := range room.rules.actors {
 						if a.distanceTo(passage.Arrival.X, passage.Arrival.Y) <= SightPx && !room.rules.solids.Blocks(a.x, a.y, passage.Arrival.X, passage.Arrival.Y) {
@@ -1045,8 +1054,8 @@ func TestShippedMaps_Zones(t *testing.T) {
 		})
 	}
 	// The world of the game can begin on any of its maps
-	if worlds != 3 {
-		t.Errorf("%d maps have passages, want the Vale, the Moor and the Crypt", worlds)
+	if worlds != 4 {
+		t.Errorf("%d maps have passages, want the Vale, the Moor, the Crypt and the Parish", worlds)
 	}
 }
 

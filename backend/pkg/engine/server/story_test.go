@@ -169,3 +169,37 @@ func TestWorld_FallenBosses(t *testing.T) {
 		})
 	}
 }
+
+// AC1.2 of #127: a world that was saved with the Warden fallen, and that had no Parish, wakes with the way there open and
+// with a Parish as its map has it. TestLoad_OldWorldWithParish walks that way. no e2e because it needs an older world.
+func TestStory_WorldBeforeParish(t *testing.T) {
+	t.Parallel()
+	file, err := os.ReadFile("testdata/world_crypt_without_boss.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var document worldDocument
+	older := strings.ReplaceAll(strings.ReplaceAll(string(file), `"version":8`, `"version":9`), `"openGates"`, `"bossesLeft":["warden"],"openGates"`)
+	if err := json.Unmarshal([]byte(older), &document); err != nil {
+		t.Fatal(err)
+	}
+	if _, hasParish := document.Zones[quest.MapParish]; hasParish || !strings.Contains(string(document.Zones[quest.MapCrypt]), `"bossesLeft":["warden"]`) {
+		t.Fatalf("the saved zones are %s", older)
+	}
+	vale, err := NewGameRoom(quest.Quest{}, newName("vale"), "party", "PASSWORD", "ABCD", quest.MapVale, WithClock(simclock.NewManualClock()), withZones(),
+		withScriptedEnemies(), withSavedState(&engine.WorldState{Zones: document.Zones, Heroes: document.Heroes}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	crypt, parish := zone(t, vale, quest.MapCrypt), zone(t, vale, quest.MapParish)
+	if gate := roomObject(t, crypt, "gate-crypt-way-on").GetState(); gate[quest.StateOpen] != true {
+		t.Errorf("the gate to the Parish is %v, want it open", gate)
+	}
+	if enemies := objectsOfType(parish, quest.ObjectTypeEnemy); len(enemies) != 20 {
+		t.Errorf("the Parish has %d enemies, want its 20", len(enemies))
+	}
+	addPlayer(t, parish, "eve")
+	if goal := storedState(t, parish, "eve", quest.StateGoal); goal != oskGoal {
+		t.Errorf("the goal in the Parish is %q", goal)
+	}
+}

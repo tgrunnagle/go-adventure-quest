@@ -1329,17 +1329,79 @@ func TestWorld_OpensFormat1(t *testing.T) {
 	if err := json.Unmarshal([]byte(strings.SplitN(wt.document("OLDER"), " ", 2)[1]), &after); err != nil {
 		t.Fatal(err)
 	}
-	if after.Version != 2 || len(after.Zones) != 3 || len(after.Heroes) != 1 {
-		t.Errorf("the world is saved as %+v, want format 2 with all three zones and ann", after)
+	if after.Version != 2 || len(after.Zones) != 4 || len(after.Heroes) != 1 {
+		t.Errorf("the world is saved as %+v, want format 2 with all four zones and ann", after)
 	}
 }
 
-// AC2.7: 50 worlds of the Vale, the Moor and the Crypt, each with one player that is connected, keep their pace: a tick
-// every DefaultTickInterval in each of the 150 rooms.
+// actZones are the zones of the first act of the quest. The first ones are shipped, and a copy of the Drowned Parish stands
+// in for each of the others.
+var actZones = []string{"vale", "moor", "crypt", "parish", "standin5", "standin6", "standin7"}
+
+// actFiles returns the files of the maps of the first zones of the act. From the third on each has a passage to the
+// next, as in the quest, and the last one has none.
+func actFiles(tb testing.TB, zones int) fstest.MapFS {
+	tb.Helper()
+	files := fstest.MapFS{}
+	for i, name := range actZones[:zones] {
+		source := name
+		if strings.HasPrefix(name, "standin") {
+			source = "parish"
+		}
+		data, err := os.ReadFile("../../quest/maps/" + source + ".json") //nolint:gosec // G304: a file of a shipped map
+		if err != nil {
+			tb.Fatal(err)
+		}
+		var metadata map[string]any
+		if err := json.Unmarshal(data, &metadata); err != nil {
+			tb.Fatal(err)
+		}
+		layoutFile := metadata["layout_file"].(string)
+		layout, err := os.ReadFile("../../quest/maps/" + layoutFile) //nolint:gosec // G304: a file of a shipped map
+		if err != nil {
+			tb.Fatal(err)
+		}
+		passage := func(to int) map[string]any {
+			for _, listed := range metadata["passages"].([]any) {
+				place := listed.(map[string]any)
+				if leads := place["to"].(map[string]any); leads["map"] == actZones[to] {
+					return place
+				}
+			}
+			cell := map[string]any{"x": 3 + 3*(to%2), "y": 5}
+			return map[string]any{"id": actZones[to], "cell": cell, "arrival": cell, "to": map[string]any{"map": actZones[to], "passage": name}}
+		}
+		if i >= 2 {
+			passages := []any{passage(i - 1)}
+			if i+1 < zones {
+				passages = append(passages, passage(i+1))
+			}
+			metadata["passages"], metadata["id_prefix"] = passages, name
+		}
+		if data, err = json.Marshal(metadata); err != nil {
+			tb.Fatal(err)
+		}
+		files[name+".json"], files[layoutFile] = &fstest.MapFile{Data: data}, &fstest.MapFile{Data: layout}
+	}
+	return files
+}
+
+// AC2.7 of #64 and AC1.4 of #127: 50 worlds of three zones, of the four that are shipped and of the seven that the act will
+// have, each with one player that is connected, keep their pace: a tick every DefaultTickInterval in each of their rooms.
 func BenchmarkWorlds(b *testing.B) {
+	for _, zones := range []int{3, 4, len(actZones)} {
+		b.Run(fmt.Sprintf("zones=%d", zones), func(b *testing.B) {
+			benchmarkWorlds(b, game_maps.NewCatalog(actFiles(b, zones)), zones)
+		})
+	}
+}
+
+// benchmarkWorlds reports how many ticks a second the rooms of 50 worlds do, whose maps have that many zones.
+func benchmarkWorlds(b *testing.B, maps *game_maps.Catalog, zones int) {
+	b.Helper()
 	log.SetOutput(io.Discard)
 	defer log.SetOutput(os.Stderr)
-	game := worldGame{maps: quest.Quest{}.Maps(), ticks: new(sync.Map)}
+	game := worldGame{maps: maps, ticks: new(sync.Map)}
 	s := NewServer(game)
 	httpServer := httptest.NewServer(http.HandlerFunc(s.HandleWebSocket))
 	defer httpServer.Close()
@@ -1356,6 +1418,9 @@ func BenchmarkWorlds(b *testing.B) {
 			b.Fatal("the room is gone")
 		}
 		defer room.world.close(nil)
+		if got := len(room.world.zones); got != zones {
+			b.Fatalf("the world has %d zones, want %d", got, zones)
+		}
 		rooms = append(rooms, room.world.zones...)
 		ws, resp, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(httpServer.URL, "http"), nil)
 		if err != nil {

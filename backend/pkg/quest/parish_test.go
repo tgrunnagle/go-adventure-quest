@@ -1,11 +1,14 @@
 package quest
 
 import (
+	"encoding/json"
 	"math"
 	"slices"
 	"testing"
+	"time"
 
 	"go-ws-server/pkg/engine"
+	"go-ws-server/pkg/engine/game_maps"
 )
 
 func parishRoom(t testing.TB) *testRoom {
@@ -134,5 +137,123 @@ func checkDeadEnds(t *testing.T, ways map[place]int, hasSomething func(at place)
 	}
 	if ends < 3 {
 		t.Errorf("%d dead ends, so the test shows little", ends)
+	}
+}
+
+// cryptWithPassages is cryptRoom with the passages that it has in a world.
+func cryptWithPassages(t *testing.T) *testRoom {
+	t.Helper()
+	room := cryptRoom(t)
+	room.passages, room.first = room.gameMap.GetPassages(), MapVale
+	room.objects, room.rules = nil, nil
+	room.rules = Quest{}.NewRuleset(room).(*rules)
+	return room
+}
+
+// toParish returns the passage of the Crypt to the Parish.
+func toParish(t *testing.T, room *testRoom) game_maps.Passage {
+	t.Helper()
+	i := slices.IndexFunc(room.passages, func(passage game_maps.Passage) bool { return passage.ToMap == MapParish })
+	if i < 0 {
+		t.Fatal("the Crypt has no passage to the Parish")
+	}
+	return room.passages[i]
+}
+
+// walksToParish lets a hero walk from the middle of the lower edge of the hall of the Crypt to the south for 3 s and
+// then to the passage, and returns whether it leaves for the Parish.
+func walksToParish(t *testing.T, room *testRoom, hero *Actor) bool {
+	t.Helper()
+	passage, hall := toParish(t, room), room.rules.hall()
+	gate := room.rules.gates[1].shape.GetCenter()
+	hero.health = 1 << 30
+	room.put(hero, gate.X, hall.Bottom-40)
+	for _, leg := range []struct {
+		key     string
+		arrived func() bool
+	}{
+		{"S", func() bool { return hero.y >= passage.Center.Y }},
+		{"D", func() bool { return hero.x >= passage.Center.X }},
+	} {
+		room.key(hero, leg.key, true)
+		for range 3 * time.Second / tick {
+			for _, left := range room.departures() {
+				if left.PlayerID == hero.GetID() && left.To == MapParish && left.Passage == "crypt" {
+					return true
+				}
+			}
+			if leg.arrived() {
+				break
+			}
+		}
+		room.key(hero, leg.key, false)
+	}
+	return false
+}
+
+// AC1.2: as long as the Warden has not fallen no hero gets from the Crypt into the Parish, also with the gate of the lever
+// open, and from his fall on every hero does, also once he is back. no e2e because it takes the whole fight, which
+// boss.spec.js has; zones.spec.js walks through the passage.
+func TestShippedMaps_WayToParish(t *testing.T) {
+	t.Parallel()
+	room := cryptWithPassages(t)
+	passage := toParish(t, room)
+	ann, ben := room.join("ann"), room.join("ben")
+	room.openAll() // Only those with a lever
+	canWalk := func() bool {
+		return walkable(room, anywhere)[place{passage.Center.X, passage.Center.Y}]
+	}
+	if canWalk() {
+		t.Error("before the fall of the Warden there is a way to the Parish")
+	}
+	warden := room.enemyOf(Warden)
+	room.rules.harm(ann, warden, 900, ann.x, ann.y)
+	if walksToParish(t, room, ann) {
+		t.Error("before the fall of the Warden ann gets to the Parish")
+	}
+	if room.killBy(ann, warden); !canWalk() {
+		t.Fatal("after the fall of the Warden there is no way to the Parish")
+	}
+	for _, hero := range []*Actor{ann, ben, room.join("cat")} {
+		if !walksToParish(t, room, hero) {
+			t.Errorf("after the fall of the Warden %s ends at (%v, %v)", hero.GetID(), hero.x, hero.y)
+		}
+	}
+	if room.rules.restore(warden); !canWalk() {
+		t.Error("with the Warden back there is no way to the Parish")
+	}
+}
+
+// AC1.2: a world from before there was a Parish, in which the Warden has fallen, has the gate open as it wakes, and one in
+// which he has not has it closed. TestStory_WorldBeforeParish has the other zones of such a world. no e2e because it needs an older world.
+func TestLoad_OldWorldWithParish(t *testing.T) {
+	t.Parallel()
+	for name, tt := range map[string]struct {
+		document string
+		isOpen   bool
+	}{
+		"fallen":                     {`{"version":14,"items":[],"bossesLeft":["warden"]}`, true},
+		"fallen, in an older format": {`{"version":11,"items":[],"openGates":["gate-crypt-way-back"],"bossesLeft":["warden"]}`, true},
+		"not fallen":                 {`{"version":14,"items":[],"openGates":["gate-crypt-way-back"]}`, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			state := &engine.WorldState{Zones: map[game_maps.MapType]json.RawMessage{MapCrypt: json.RawMessage(tt.document)}}
+			if err := (Quest{}).CheckWorld(maps, state); err != nil {
+				t.Fatal(err)
+			}
+			room := cryptWithPassages(t)
+			if err := room.rules.Load(json.RawMessage(tt.document)); err != nil {
+				t.Fatal(err)
+			}
+			if warden := room.enemyOf(Warden); warden.dead || warden.health != Warden.MaxHealth {
+				t.Errorf("the Warden has %d health, want him back", warden.health)
+			}
+			for _, id := range []string{"ann", "ben"} {
+				if got := walksToParish(t, room, room.join(id)); got != tt.isOpen {
+					t.Errorf("%s gets to the Parish: %v, want %v", id, got, tt.isOpen)
+				}
+			}
+		})
 	}
 }
