@@ -62,14 +62,15 @@ An entry of `passages` has the `id` of the [passage](zones.md#passages) on this 
 
 ### Gates
 
-An entry of `gates` has the `id` of the [gate](zones.md#gates) on this map, its `cells`, and the cell of its `lever`. The Crypt has:
+An entry of `gates` has the `id` of the [gate](zones.md#gates) on this map, its `cells`, and either the cell of its `lever` or a `boss`, the ID of the kind whose fall on this
+map opens it, such as `warden`. The Crypt has:
 
 ```json
 {"id": "way-back", "cells": [{"x": 45, "y": 33}, {"x": 46, "y": 33}, {"x": 47, "y": 33}], "lever": {"x": 43, "y": 36}}
 ```
 
 `Catalog.Load()` refuses a map with a gate without an ID of its own, whose cells are not open or fill no rectangle, or whose
-lever is in a block or in the gate (`buildGates()`).
+lever is in a block or in the gate, or that has both a lever and a boss or neither (`buildGates()`). That the boss is on the map is checked by `TestShippedMaps`.
 
 ### The hall of a boss
 
@@ -87,7 +88,7 @@ Items, checkpoints and enemies have the ID of their cell, such as `item-16-13`, 
 `item-moor-61-39`, so that no two zones of a world share one. Saved worlds have these IDs. So on a map that has been
 released, **never move or remove a cell of an item or a checkpoint, and never change the `id_prefix`**: worlds that have the item or a hero with that checkpoint could
 not be opened any more. New ones may be added, but a world that has the zone already does not get a new item.
-The ID of a gate, such as `gate-crypt-way-back`, is saved while it is open. A gate may go: worlds that had it open leave it out.
+The ID of a gate, such as `gate-crypt-way-back`, is saved while it is open, unless it has a boss. A gate may go: worlds that had it open leave it out.
 The ID of an [NPC](npcs.md#state) has the `id_prefix` too, but its `id` in the file in place of its cell. It is not saved, so an NPC may move or go.
 
 ### The maps of the quest

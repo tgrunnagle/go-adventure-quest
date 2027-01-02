@@ -1,11 +1,13 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"math"
 	"net/netip"
 	"slices"
@@ -463,12 +465,34 @@ func (r *GameRoom) saveLastChangesLocked() {
 	r.saveChangesLocked()
 }
 
+// noteZone is noteZoneLocked for a caller without the lock.
+func (w *world) noteZone(zone game_maps.MapType, state json.RawMessage) {
+	w.lock.Lock()
+	defer w.lock.Unlock()
+	w.noteZoneLocked(zone, state)
+}
+
+// noteZoneLocked takes over the state of a zone. The caller must hold lock.
+func (w *world) noteZoneLocked(zone game_maps.MapType, state json.RawMessage) {
+	if before, exists := w.state.Zones[zone]; !exists || !bytes.Equal(before, state) {
+		w.zonesRevision++
+	}
+	w.state.Zones[zone] = state
+}
+
+// savedZones returns a copy of what the rules last saved of every zone, and zonesRevision.
+func (w *world) savedZones() (map[game_maps.MapType]json.RawMessage, int64) {
+	w.lock.Lock()
+	defer w.lock.Unlock()
+	return maps.Clone(w.state.Zones), w.zonesRevision
+}
+
 // noteChanges takes over what has changed in a zone and of its players, as one revision.
 func (w *world) noteChanges(zone game_maps.MapType, changes engine.Changes) {
 	w.lock.Lock()
 	defer w.lock.Unlock()
 	if changes.Zone != nil {
-		w.state.Zones[zone] = changes.Zone
+		w.noteZoneLocked(zone, changes.Zone)
 	}
 	for owner, hero := range changes.Heroes {
 		if hero == nil {

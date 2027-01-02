@@ -580,8 +580,9 @@ func TestCatalog_Load_PassageToNowhere(t *testing.T) {
 	}
 }
 
-// The gates of a map have the corners of their cells and the middle of the cell of their lever.
-func TestCatalogLoad_Gates(t *testing.T) {
+// The gates of a map have the corners of their cells and the middle of the cell of their lever. AC3.3: one that opens as a
+// boss falls has that in place of the lever, and never both or neither.
+func TestBuildGates(t *testing.T) {
 	t.Parallel()
 	gates := func(gates string) ([]Gate, error) {
 		m, err := NewCatalog(fstest.MapFS{
@@ -593,10 +594,10 @@ func TestCatalogLoad_Gates(t *testing.T) {
 		}
 		return m.GetGates(), nil
 	}
-	got, err := gates(`{"id": "a", "cells": [{"x": 3, "y": 1}, {"x": 2, "y": 1}], "lever": {"x": 1, "y": 2}}, {"id": "b", "cells": [{"x": 0, "y": 0}], "lever": {"x": 1, "y": 0}}`)
+	got, err := gates(`{"id": "a", "cells": [{"x": 3, "y": 1}, {"x": 2, "y": 1}], "lever": {"x": 1, "y": 2}}, {"id": "b", "cells": [{"x": 0, "y": 0}], "boss": "warden"}`)
 	want := []Gate{
-		{ID: "a", Corners: []*geo.Point{{X: 40, Y: 20}, {X: 80, Y: 20}, {X: 80, Y: 40}, {X: 40, Y: 40}}, Lever: Coords{X: 30, Y: 50}},
-		{ID: "b", Corners: []*geo.Point{{X: 0, Y: 0}, {X: 20, Y: 0}, {X: 20, Y: 20}, {X: 0, Y: 20}}, Lever: Coords{X: 30, Y: 10}},
+		{ID: "a", Corners: []*geo.Point{{X: 40, Y: 20}, {X: 80, Y: 20}, {X: 80, Y: 40}, {X: 40, Y: 40}}, Lever: &Coords{X: 30, Y: 50}},
+		{ID: "b", Corners: []*geo.Point{{X: 0, Y: 0}, {X: 20, Y: 0}, {X: 20, Y: 20}, {X: 0, Y: 20}}, Boss: "warden"},
 	}
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("the gates are %+v, %v, want %+v", got, err, want)
@@ -609,6 +610,8 @@ func TestCatalogLoad_Gates(t *testing.T) {
 		"off the layout": {`{"id": "a", "cells": [{"x": 6, "y": 0}], "lever": {"x": 1, "y": 0}}`, "no open one"},
 		"no rectangle":   {`{"id": "a", "cells": [{"x": 2, "y": 1}, {"x": 3, "y": 1}, {"x": 2, "y": 0}], "lever": {"x": 1, "y": 0}}`, "rectangle"},
 		"lever in block": {`{"id": "a", "cells": [{"x": 2, "y": 1}], "lever": {"x": 1, "y": 1}}`, "lever"},
+		"lever and boss": {`{"id": "a", "cells": [{"x": 2, "y": 1}], "lever": {"x": 1, "y": 0}, "boss": "warden"}`, "either a lever or a boss"},
+		"neither":        {`{"id": "a", "cells": [{"x": 2, "y": 1}]}`, "either a lever or a boss"},
 		"lever in gate":  {`{"id": "a", "cells": [{"x": 2, "y": 1}], "lever": {"x": 2, "y": 1}}`, "lever"},
 	} {
 		if _, err := gates(tt.gates); err == nil || !strings.Contains(err.Error(), tt.want) {

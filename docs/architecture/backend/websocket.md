@@ -89,7 +89,7 @@ enemy the player points. The quest limits it to 4 to 32 (`shotHeight()` in [bolt
 **GameState:** a `GameState` message (`types.GameUpdate`) has `seq`, `simTimeMs`, `fullUpdate`,
 `objectStates`, a map from object ID to state in which `null` means the object was removed,
 `events`, a list of `{type, data}`, and `roomState`, the state of the game's rules, which is
-`{"totalKills": 3}` in the [quest](quest.md#state-keys-and-events). A
+`{"totalKills": 3}` in the [quest](quest.md#state-keys-and-events). The [goal](main-quest.md#the-goal) of the main quest is in the state of a hero. A
 training room adds `trainingInfo`, as `{episode, elapsedTime, tickMultiplier}`, and `trainingComplete` once its end conditions are met (see [Training
 Mode](training-step.md#training-mode)). The other fields are below.
 
@@ -120,7 +120,7 @@ Live bots do (see
 of an update, and the room remembers which objects the player's client knows. An object whose center
 comes into the box is sent with its whole state, and one that leaves it as `null`, as if it were
 gone. Events with a place (`x`, `y`) outside the box are left out, and an update with nothing for the
-player is not sent. The map's own objects go to everyone. Spectators of training rooms, the [enemy
+player is not sent. An event without a place, such as the [last words](main-quest.md#the-last-words) of a boss, goes to everyone in the zone. The map's own objects go to everyone. Spectators of training rooms, the [enemy
 controller](enemy-control.md), step results and
 `/api/rooms/{id}/state` have the whole map. The places of the other heroes in the zone are the one exception: a
 player gets them wherever they are, in `Party`.

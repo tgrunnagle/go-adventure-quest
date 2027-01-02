@@ -1,0 +1,10 @@
+{
+  "chapters": [
+    {
+      "boss": "warden",
+      "goal": "Cross the Moor and end what stirs in the Crypt",
+      "lastWords": "Then you hold it."
+    }
+  ],
+  "after": "Rest at the fire. The way on is not open yet"
+}

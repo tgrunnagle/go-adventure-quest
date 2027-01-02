@@ -73,6 +73,8 @@ type Actor struct {
 	// in the next tick (see npcs.go)
 	talk    *conversation
 	talksTo string
+	// goal is where the main quest leads a hero next, or "" in a training room
+	goal string
 	// begun is the attack that a hero began last, with the numbers that it had then
 	begun *Attack
 	// cooldowns are when active skills of a hero can start again, by their places in the file (see active.go)
@@ -298,6 +300,9 @@ func (a *Actor) publish() bool {
 		next[StateAttributes], next[StateSkills] = a.attributesText(), a.skillsText()
 		next[StateBar] = a.slotsText()
 		next[StateTalk] = a.talkText()
+		if a.goal != "" {
+			next[StateGoal] = a.goal
+		}
 		next[StateCheckpoint] = checkpoint
 		next[StateWeapon] = a.weapon().ID
 		next[StateEquipped] = ""

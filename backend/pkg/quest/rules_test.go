@@ -74,6 +74,9 @@ type testRoom struct {
 	// passages are those that lead anywhere, and first is the first map of the world if it is not this one
 	passages []game_maps.Passage
 	first    game_maps.MapType
+	// savedZones and zonesRevision are what SavedZones returns
+	savedZones    map[game_maps.MapType]json.RawMessage
+	zonesRevision int64
 }
 
 // newTestRoom returns a room on a map with the rows of a layout. '@' is where heroes start.
@@ -116,6 +119,10 @@ func (r *testRoom) Intn(n int) int                           { return r.random.I
 func (r *testRoom) Objects() []game_objects.GameObject       { return r.objects }
 func (r *testRoom) AddObject(object game_objects.GameObject) { r.objects = append(r.objects, object) }
 func (r *testRoom) ReportDeath(playerID, _ string)           { r.deaths = append(r.deaths, playerID) }
+
+func (r *testRoom) SavedZones() (map[game_maps.MapType]json.RawMessage, int64) {
+	return r.savedZones, r.zonesRevision
+}
 
 // RemoveObject takes out a bolt or an item, the only things that the rules may remove.
 func (r *testRoom) RemoveObject(id string) {
@@ -771,6 +778,9 @@ func TestShippedMaps(t *testing.T) {
 			}
 			room := roomOn(t, engine.Options{}, gameMap)
 			checkClosed(t, room)
+			if gates := gatesWithoutBoss(room); len(gates) != 0 {
+				t.Errorf("the boss of the gates %v is not on the map", gates)
+			}
 			kinds := make(map[string]int)
 			for _, a := range room.rules.actors {
 				kinds[a.kind.ID]++

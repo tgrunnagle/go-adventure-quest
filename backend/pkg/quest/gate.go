@@ -9,15 +9,17 @@ import (
 	"go-ws-server/pkg/engine/geo"
 )
 
-// Gate is a wall across a way until a hero comes to its lever. From then on it is open for good: only a reset closes
-// it. It has no bounding shape, so every player gets it, wherever its hero is: what is closed is a wall for the client
-// too.
+// Gate is a wall across a way until a hero comes to its lever or, if it has a boss in place of that, until that boss falls.
+// From then on it is open for good: only a reset closes it. It has no bounding shape, so every player gets it, wherever its
+// hero is: what is closed is a wall for the client too.
 type Gate struct {
 	*game_objects.BaseGameObject
 	// shape is what it closes, and is one of the solids while it is closed
-	shape          *geo.Polygon
-	leverX, leverY float64
-	isOpen         bool
+	shape *geo.Polygon
+	// lever is where a hero opens it, or nil for a gate with a boss, the ID of a kind
+	lever  *game_maps.Coords
+	boss   string
+	isOpen bool
 	// changed is whether its state has changed since the last tick
 	changed bool
 }
@@ -25,13 +27,16 @@ type Gate struct {
 func newGate(id string, at game_maps.Gate) *Gate {
 	g := &Gate{
 		BaseGameObject: game_objects.NewBaseGameObject(id, ObjectTypeGate),
-		shape:          geo.NewPolygon(at.Corners), leverX: at.Lever.X, leverY: at.Lever.Y,
+		shape:          geo.NewPolygon(at.Corners), lever: at.Lever, boss: at.Boss,
 	}
 	middle := g.shape.GetCenter()
 	g.SetStates(map[string]interface{}{
 		constants.StateID: id, constants.StateX: middle.X, constants.StateY: middle.Y, constants.StatePoints: at.Corners,
-		StateLever: geo.NewPoint(at.Lever.X, at.Lever.Y), StateOpen: false,
+		StateOpen: false,
 	})
+	if at.Lever != nil {
+		g.SetState(StateLever, geo.NewPoint(at.Lever.X, at.Lever.Y))
+	}
 	return g
 }
 
@@ -45,14 +50,18 @@ func (r *rules) placeGates() {
 	}
 }
 
-// setGates opens the gates that isOpen names, and closes the others.
+// setGates opens the gates with a lever that isOpen names and those whose boss has fallen in this zone, and closes the
+// others.
 func (r *rules) setGates(isOpen func(gate *Gate) bool) {
 	for _, gate := range r.gates {
 		// Those that stay closed too, so that the solids are in the same order whatever was open before
 		r.solids.Remove(gate.shape)
 	}
 	for _, gate := range r.gates {
-		opens := isOpen(gate)
+		opens := slices.Contains(r.bossesLeft, gate.boss)
+		if gate.lever != nil {
+			opens = isOpen(gate)
+		}
 		if !opens {
 			r.solids.Add(gate.shape)
 		}
@@ -66,11 +75,18 @@ func (r *rules) setGates(isOpen func(gate *Gate) bool) {
 	}
 }
 
+// openBossGates opens the gates whose boss has fallen in this zone. All others stay as they are.
+func (r *rules) openBossGates() {
+	if slices.ContainsFunc(r.gates, func(gate *Gate) bool { return !gate.isOpen && slices.Contains(r.bossesLeft, gate.boss) }) {
+		r.setGates(func(gate *Gate) bool { return gate.isOpen })
+	}
+}
+
 // pullLevers opens each gate to whose lever a living hero has come. One that a wall or a closed gate separates from
 // the lever, such as a hero on the other side of the gate, does not get to it.
 func (r *rules) pullLevers() {
 	for _, gate := range r.gates {
-		if gate.isOpen || !slices.ContainsFunc(r.actors, func(a *Actor) bool { return a.brain == nil && !a.dead && r.reachesLever(a, gate) }) {
+		if gate.isOpen || gate.lever == nil || !slices.ContainsFunc(r.actors, func(a *Actor) bool { return a.brain == nil && !a.dead && r.reachesLever(a, gate) }) {
 			continue
 		}
 		r.setGates(func(other *Gate) bool { return other.isOpen || other == gate })
@@ -79,5 +95,5 @@ func (r *rules) pullLevers() {
 }
 
 func (r *rules) reachesLever(hero *Actor, gate *Gate) bool {
-	return hero.distanceTo(gate.leverX, gate.leverY) <= LeverTouchPx && !r.solids.Blocks(hero.x, hero.y, gate.leverX, gate.leverY)
+	return hero.distanceTo(gate.lever.X, gate.lever.Y) <= LeverTouchPx && !r.solids.Blocks(hero.x, hero.y, gate.lever.X, gate.lever.Y)
 }

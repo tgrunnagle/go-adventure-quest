@@ -107,7 +107,7 @@ same break and events. Its numbers are its `guard` and `stamina` in `kinds.json`
 | Comes back | 25 per second, from 800 ms after it last blocked, also under the guard |
 | Stagger at a guard break | 1500 ms, in which its stamina comes back at once |
 
-- **When it is up.** From the tick in which it became [engaged](quest.md#controlled-enemies) on, or the next one if a blow did that, whenever it is not in an
+- **When it is up.** From the tick in which it became [engaged](enemies.md#controlled-enemies) on, or the next one if a blow did that, whenever it is not in an
   attack or a stagger (`wantsGuard()`). So it is down from the wind-up to the end of the recovery, on its way home and when
   it is dead. No input raises or lowers it.
 - **The pause.** The guard has its time between two attacks: `pauseMs` of the kind, 1500 ms from the end of an attack,
@@ -143,7 +143,7 @@ not staggered. The attack still hurts others that it reaches.
 `stagger()` ends all that an actor does. It stands, does not turn, and can neither attack, roll nor guard until
 the time is over. A new stagger lasts for its own time from then on, but never ends the one before earlier. Blows hurt it. `Actor.doing` is `stagger`, so [presses
 wait](#one-thing-at-a-time) as in an attack. An enemy, whether scripted or
-[controlled](quest.md#controlled-enemies), keeps its target and then goes on.
+[controlled](enemies.md#controlled-enemies), keeps its target and then goes on.
 
 A parry, a guard break and the skill [Bash](progression.md#active-skills) stagger. Bash does so for 600 ms, and only whom it harms: not
 who blocks it.
@@ -247,7 +247,7 @@ no time for a step.
 
 `{"type": "dodge", "direction": <radians>}`, in the message `Action` of the [WebSocket](websocket.md) and in the
 actions of the HTTP APIs. It does nothing for a hero that is dead. `ParseAction()` refuses it for an enemy as an
-invalid action, so it does not make the enemy a [controlled](quest.md#controlled-enemies) one. The key `SPACE` of
+invalid action, so it does not make the enemy a [controlled](enemies.md#controlled-enemies) one. The key `SPACE` of
 the API is the attack, whatever the client does with the space bar.
 
 ## The action `guard`

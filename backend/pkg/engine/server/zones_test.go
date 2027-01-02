@@ -379,6 +379,41 @@ func TestWorld_Keepsake(t *testing.T) {
 	}
 }
 
+// What the zones have saved has a number that grows when a zone saves something else, also without a database, and not with
+// what heroes have or with the same again. Whoever reads it gets a copy.
+func TestWorld_SavedZones(t *testing.T) {
+	t.Parallel()
+	room, _ := newClockRoom(t, zonesGame(), "yard", nil, withZones())
+	field := zone(t, room, "field")
+	zones, first := field.SavedZones()
+	if len(zones) != 3 || zones["yard"] == nil || zones["field"] == nil || zones["den"] == nil {
+		t.Fatalf("a new world has the saved zones %v, want all three", zones)
+	}
+	revision := func(changes engine.Changes) int64 {
+		room.world.noteChanges("den", changes)
+		_, revision := field.SavedZones()
+		return revision
+	}
+	hero := map[engine.Owner]json.RawMessage{{Username: "ANN"}: json.RawMessage(`{}`)}
+	if got := revision(engine.Changes{Heroes: hero}); got != first {
+		t.Errorf("with a hero the number goes from %d to %d", first, got)
+	}
+	if got := revision(engine.Changes{Zone: slices.Clone(zones["den"])}); got != first {
+		t.Errorf("with the same zone again the number goes from %d to %d", first, got)
+	}
+	if got := revision(engine.Changes{Zone: json.RawMessage(`{"version":11}`)}); got <= first {
+		t.Errorf("with another zone the number goes from %d to %d", first, got)
+	}
+	delete(zones, "den")
+	if again, _ := room.SavedZones(); string(again["den"]) != `{"version":11}` {
+		t.Errorf("the den has saved %s", again["den"])
+	}
+	training, _ := newClockRoom(t, zonesGame(), "yard", &TrainingOptions{Enabled: true})
+	if zones, revision := training.SavedZones(); len(zones) != 0 || revision != 0 {
+		t.Errorf("a training room has the saved zones %v of number %d, want none", zones, revision)
+	}
+}
+
 // AC1.3: a key that is let go while the hero is on its way does not go on moving it, and one that is held moves it
 // again once the page has sent it again. connection.test.mjs shows that the page sends it.
 func TestZones_KeyLetGoOnTheWay(t *testing.T) {

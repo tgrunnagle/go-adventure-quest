@@ -36,8 +36,8 @@ Each world is one JSON document (`worldDocument`), written whole each time:
 | `heroes` | For each [account or username](#whose-hero-it-is) that has anything, what the rules saved of it. The engine does not read it either |
 
 In the quest both have a version of their own, `savedVersion`, which is 12 ([saved.go](../../../backend/pkg/quest/saved.go)):
-- a zone (`savedZone`) has every item on its ground, with its ID, its kind and its place, and the IDs of its open [gates](zones.md#gates) (`openGates`), and the kinds of the [bosses](boss.md#what-it-leaves)
-  that have left their weapon (`bossesLeft`);
+- a zone (`savedZone`) has every item on its ground, with its ID, its kind and its place, and the IDs of its [gates](zones.md#gates) that heroes have opened (`openGates`), and the kinds of the [bosses](boss.md#what-it-leaves)
+  that have left their weapon (`bossesLeft`), which also says which gates with a boss are open and how far the [main quest](main-quest.md) is;
 - a hero (`savedHero`) has its items, the equipped one, its checkpoint with the zone of it, its [experience](progression.md), and the points that it has spent on
   each [attribute](progression.md#attributes), the ranks of its [skills](progression.md#skills), and its [slots](progression.md#slots), also a skill
   that has a slot but no rank any more. That of an account also has the

@@ -28,7 +28,7 @@ They meet in five interfaces in [ruleset.go](../../../backend/pkg/engine/ruleset
 | `Ruleset` | the game (`rules`) | The rules of one room, with their state |
 | `SavedGame` | the game (`quest.Quest`), if its worlds can be saved | A `Game` that reads what it has saved: `CheckWorld()` says why it cannot open a [world](worlds.md), `HeroZone()` in which zone a hero joins, and `SplitWorld()` makes zones and heroes of an older format |
 | `SavedRuleset` | the game (`rules`), if its worlds can be saved | A `Ruleset` whose state can outlast its room: that of the zone, and that of each hero in it |
-| `Room` | the engine (`GameRoom`) | What the rules may use of the room: its options, clock, map, passages, random source and objects |
+| `Room` | the engine (`GameRoom`) | What the rules may use of the room: its options, clock, map, passages, random source and objects, and what the zones of its world [have saved](main-quest.md#who-has-fallen) |
 
 ## When the room calls the rules
 

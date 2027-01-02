@@ -1,6 +1,6 @@
-# Effects, kill feed and sounds
+# Effects, kill feed, main quest and sounds
 
-> **Covers**: Kill effects, the effects of a guard, explosions, the ring and the path of two spells, the kill feed and sounds.
+> **Covers**: Kill effects, the effects of a guard, explosions, the ring and the path of two spells, the kill feed, what the main quest says and sounds.
 >
 > **Code**: in `frontend/public/`:
 > [`ActorGameObject.js`](../../../frontend/public/game_objects/ActorGameObject.js),
@@ -10,6 +10,7 @@
 > [`ExplosionEffects.js`](../../../frontend/public/ExplosionEffects.js),
 > [`KillEffects.js`](../../../frontend/public/KillEffects.js),
 > [`KillFeed.js`](../../../frontend/public/KillFeed.js),
+> [`Story.js`](../../../frontend/public/Story.js),
 > [`Sounds.js`](../../../frontend/public/Sounds.js)
 >
 > **Related**: [Game objects](objects.md), [Rendering: sprites, blocks and render
@@ -71,6 +72,18 @@ name, the sign → and the victim's name, each in the player's colour and cut to
 named. The line names all who harmed the dead one, joined by " + ", of
 those this client holds. An actor the client does not hold at that time, such as a killer who has left, is shown as
 "?".
+
+## The main quest ([Story.js](../../../frontend/public/Story.js))
+
+What the page shows of the [main quest](../backend/main-quest.md), at the overlay scale and broken into lines that fit:
+
+- **The goal** of the own hero (`goal` in its state), at the bottom left. The HUD and the health of a boss are above it (`renderGoal()` returns where
+  they end). Without a goal, as in a training room, they are at the edge.
+- **A new goal** also shows as "New goal: ..." in the upper middle for `NEW_GOAL_TIME_MS` (3 s). The first goal after the page opened the game does not. It waits until the last
+  words of a boss are over.
+- **The last words** of a boss, from `actor_spoke`, in the lower middle, where its health was, for `LAST_WORDS_TIME_MS` (6 s).
+
+Into another zone the goal goes along, and the words do not (`leaveZone()`).
 
 ## Sounds ([Sounds.js](../../../frontend/public/Sounds.js))
 

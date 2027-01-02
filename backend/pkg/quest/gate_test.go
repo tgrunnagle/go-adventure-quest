@@ -1,6 +1,7 @@
 package quest
 
 import (
+	"encoding/json"
 	"fmt"
 	"math"
 	"reflect"
@@ -63,6 +64,13 @@ func (r *testRoom) enemyOf(kind Kind) *Actor {
 // A marauder finds its way through an open one. no e2e because it needs exact places.
 func TestGate_ClosedAndOpen(t *testing.T) {
 	t.Parallel()
+	checkGate(t, gapGate, func(room *testRoom, _ *Actor) { room.openAll() })
+}
+
+// checkGate fails the test unless the gate in the gap of gateRows, given as JSON, stops everything that a wall stops until
+// open has opened it, and nothing from then on.
+func checkGate(t *testing.T, gate string, open func(room *testRoom, hero *Actor)) {
+	t.Helper()
 	for name, reaches := range map[string]func(t *testing.T, room *testRoom, hero *Actor) bool{
 		"walk": func(_ *testing.T, room *testRoom, hero *Actor) bool {
 			room.put(hero, 340, 210)
@@ -128,11 +136,12 @@ func TestGate_ClosedAndOpen(t *testing.T) {
 				for i, kind := range enemyKinds {
 					rows = with(rows, 39, 1+3*i, kind.Cell)
 				}
-				room := gateRoom(t, engine.Options{}, rows, gapGate)
+				room := gateRoom(t, engine.Options{}, rows, gate)
+				hero := room.join("ann")
 				if isOpen {
-					room.openAll()
+					open(room, hero)
 				}
-				if got := reaches(t, room, room.join("ann")); got != isOpen {
+				if got := reaches(t, room, hero); got != isOpen {
 					t.Errorf("with the gate open: %v, it gets through: %v", isOpen, got)
 				}
 				if gate := room.rules.gates[0]; gate.isOpen != isOpen {
@@ -140,6 +149,122 @@ func TestGate_ClosedAndOpen(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+const wardenGate = `{"id": "gap", "cells": [{"x": 20, "y": 9}, {"x": 20, "y": 10}, {"x": 20, "y": 11}], "boss": "warden"}`
+
+// AC3.1: a gate with a boss is a wall until that falls, and open from that tick on. No hero opens it, it stays open when the
+// boss is back, and a reset closes it. no e2e because no shipped map has one yet.
+func TestGate_OpensAsBossFalls(t *testing.T) {
+	t.Parallel()
+	t.Run("what it stops", func(t *testing.T) {
+		t.Parallel()
+		checkGate(t, wardenGate, func(room *testRoom, hero *Actor) { room.killBy(hero, room.enemyOf(Warden)) })
+	})
+
+	room := gateRoom(t, engine.Options{Training: true}, with(with(gateRows(), 35, 3, 'K'), 5, 5, 'M'), wardenGate)
+	fresh := gateRoom(t, engine.Options{Training: true}, with(with(gateRows(), 35, 3, 'K'), 5, 5, 'M'), wardenGate)
+	hero, other, warden, gate := room.join("ann"), room.enemyOf(Marauder), room.enemyOf(Warden), room.rules.gates[0]
+	hero.health = 1 << 30
+	check := func(when string, want bool) {
+		t.Helper()
+		if state, _ := gate.GetStateValue(StateOpen); state != want || gate.isOpen != want || room.rules.solids.Overlaps(410, 210, 5) == want {
+			t.Errorf("%s the gate is open: %v, its state says %v, and it is a wall: %v, want it open: %v", when, gate.isOpen, state, room.rules.solids.Overlaps(410, 210, 5), want)
+		}
+	}
+	if lever, exists := gate.GetStateValue(StateLever); exists {
+		t.Errorf("the state has the lever %v", lever)
+	}
+	room.put(hero, 436, 210)
+	room.rules.harm(hero, other, other.health, hero.x, hero.y)
+	room.run(time.Second)
+	check("with a hero at it and another enemy dead", false)
+
+	room.rules.harm(hero, warden, warden.health, hero.x, hero.y)
+	room.clock.Advance(tick)
+	if result := room.rules.AfterTick(room.objects); !warden.dead || !slices.Contains(result.Updated, game_objects.GameObject(gate)) {
+		t.Errorf("the Warden is dead: %v, and the update of that tick does not have the gate", warden.dead)
+	}
+	check("in the tick in which the Warden falls", true)
+	if len(room.rules.paths.walls) != len(fresh.rules.paths.walls)-1 {
+		t.Error("path finding does not know that the gate is open")
+	}
+	if room.run(Warden.Respawn + time.Second); warden.dead {
+		t.Fatal("the Warden is not back")
+	}
+	check("with the Warden back", true)
+	room.rules.Reset()
+	check("after the reset", false)
+}
+
+// AC3.2: in a zone in which the boss has fallen before the gate is open from the start, also if the map had another gate
+// with that ID, or none, as the zone was saved. It is not saved as an open gate. no e2e because no page can make such a
+// world.
+func TestLoad_BossGate(t *testing.T) {
+	t.Parallel()
+	for name, tt := range map[string]struct {
+		document string
+		want     bool
+	}{
+		"fallen":              {`{"version":11,"items":[],"bossesLeft":["warden"]}`, true},
+		"fallen, version 9":   {`{"version":9,"items":[],"bossesLeft":["warden"]}`, true},
+		"not fallen":          {`{"version":11,"items":[]}`, false},
+		"another boss fallen": {`{"version":11,"items":[],"bossesLeft":["other"]}`, false},
+		"once with a lever":   {`{"version":11,"items":[],"openGates":["gate-gap"]}`, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			room := gateRoom(t, engine.Options{}, with(gateRows(), 35, 3, 'K'), wardenGate)
+			if err := room.rules.Load(json.RawMessage(tt.document)); err != nil {
+				t.Fatal(err)
+			}
+			gate := room.rules.gates[0]
+			if gate.GetID() != "gate-gap" {
+				t.Fatalf("the gate has the ID %s", gate.GetID())
+			}
+			if state, _ := gate.GetStateValue(StateOpen); state != tt.want || room.rules.solids.Overlaps(410, 210, 5) == tt.want {
+				t.Errorf("the state of the gate says %v, want %v", state, tt.want)
+			}
+			if room.enemyOf(Warden).dead {
+				t.Error("the Warden is not back")
+			}
+			zone, err := room.rules.SaveZone()
+			if err != nil || strings.Contains(string(zone), "openGates") {
+				t.Errorf("the zone is saved as %s, %v, want no open gate in it", zone, err)
+			}
+		})
+	}
+}
+
+// gatesWithoutBoss returns the IDs of the gates of a room whose boss is no boss that is on its map.
+func gatesWithoutBoss(room *testRoom) []string {
+	var ids []string
+	for _, gate := range room.rules.gates {
+		if gate.boss != "" && !slices.ContainsFunc(room.rules.actors, func(a *Actor) bool { return a.kind.Boss != nil && a.kind.ID == gate.boss }) {
+			ids = append(ids, gate.GetID())
+		}
+	}
+	return ids
+}
+
+// AC3.3: what TestShippedMaps looks for finds a gate whose boss is on no cell of the map, or is no boss.
+func TestGatesWithoutBoss(t *testing.T) {
+	t.Parallel()
+	rows := with(gateRows(), 5, 5, 'M')
+	for name, tt := range map[string]struct {
+		rows []string
+		gate string
+		want int
+	}{
+		"on the map":     {with(rows, 35, 3, 'K'), wardenGate, 0},
+		"not on the map": {rows, wardenGate, 1},
+		"no boss":        {rows, strings.Replace(wardenGate, "warden", "marauder", 1), 1},
+		"with a lever":   {rows, gapGate, 0},
+	} {
+		if got := gatesWithoutBoss(gateRoom(t, engine.Options{}, tt.rows, tt.gate)); len(got) != tt.want {
+			t.Errorf("%s: the gates without a boss are %v, want %d", name, got, tt.want)
+		}
 	}
 }
 
@@ -197,7 +322,7 @@ func TestGate_WrongSide(t *testing.T) {
 	own := gateRoom(t, engine.Options{}, empty(40, 21), `{"id": "own", "cells": [{"x": 11, "y": 10}], "lever": {"x": 10, "y": 10}}`)
 	ann, ownGate := own.join("ann"), own.rules.gates[0]
 	own.put(ann, 236, 234.5)
-	if own.rules.solids.Overlaps(ann.x, ann.y, ann.kind.RadiusPx) || ann.distanceTo(ownGate.leverX, ownGate.leverY) > LeverTouchPx {
+	if own.rules.solids.Overlaps(ann.x, ann.y, ann.kind.RadiusPx) || ann.distanceTo(ownGate.lever.X, ownGate.lever.Y) > LeverTouchPx {
 		t.Fatalf("a hero at (%v, %v) does not stand free and within reach of the lever", ann.x, ann.y)
 	}
 	if own.run(tick); ownGate.isOpen {
@@ -227,8 +352,8 @@ func TestGate_WrongSide(t *testing.T) {
 			t.Fatal("no hero can stand at the corner")
 		}
 		room.put(hero, at.x, at.y)
-		if hero.distanceTo(gate.leverX, gate.leverY) > LeverTouchPx {
-			t.Fatalf("the hero is %v px from the lever", hero.distanceTo(gate.leverX, gate.leverY))
+		if hero.distanceTo(gate.lever.X, gate.lever.Y) > LeverTouchPx {
+			t.Fatalf("the hero is %v px from the lever", hero.distanceTo(gate.lever.X, gate.lever.Y))
 		}
 		if room.run(tick); gate.isOpen {
 			t.Errorf("walls %v: a hero opens the gate around the corner", isWall)

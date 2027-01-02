@@ -43,7 +43,8 @@ const (
 type savedZone struct {
 	Version int         `json:"version"`
 	Items   []savedItem `json:"items"`
-	// OpenGates are the IDs of the gates that are open. One that the map no longer has is left out
+	// OpenGates are the IDs of the gates that heroes have opened. One that the map no longer has is left out, and one that
+	// opens as a boss falls is not in it
 	OpenGates []string `json:"openGates,omitempty"`
 	// BossesLeft are the IDs of the kinds of bosses that have left their item in this world. That is on the ground of a
 	// zone or with a hero, and no boss leaves another
@@ -215,7 +216,8 @@ func (r *rules) SaveZone() (json.RawMessage, error) {
 		}
 	}
 	for _, gate := range r.gates {
-		if gate.isOpen {
+		// That a boss has fallen is in BossesLeft
+		if gate.isOpen && gate.boss == "" {
 			zone.OpenGates = append(zone.OpenGates, gate.GetID())
 		}
 	}
@@ -265,8 +267,8 @@ func (r *rules) Load(document json.RawMessage) error {
 	for _, saved := range zone.Items {
 		r.addSavedItem(saved)
 	}
-	r.setGates(func(gate *Gate) bool { return slices.Contains(zone.OpenGates, gate.GetID()) })
 	r.bossesLeft = zone.BossesLeft
+	r.setGates(func(gate *Gate) bool { return slices.Contains(zone.OpenGates, gate.GetID()) })
 	r.zoneChanged = false
 	return nil
 }

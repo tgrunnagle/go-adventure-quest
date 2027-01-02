@@ -68,7 +68,7 @@ order:
    (`forbidden`); a player that joined the room cannot step it. The room must be a stepped room;
    every key of `actions` must be the ID of an actor of the room, which is an object that the game
    lets actions control ([`Ruleset.Controls()`](ruleset.md#when-the-room-calls-the-rules)): a
-   player, never a spectator, or an [enemy](quest.md#controlled-enemies) that is not [script-only](quest.md#script-only-enemies);
+   player, never a spectator, or an [enemy](enemies.md#controlled-enemies) that is not [script-only](enemies.md#script-only-enemies);
    every action must be a valid `key`, `click` or `direction` action (the
    [Bot Action API](bot-api.md#bot-action-api) shapes), or a `pickup`, `equip` or
    `drop` ([actions with items](items.md#actions), which do nothing for an enemy), or a `dodge`, a `guard`, a `raise`, a `lower`, a `resetAttributes`, a `learn`, an `unlearn`, a `resetSkills`, a `skill`, an `assign`, a `talk` or a `choose` of a hero

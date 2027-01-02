@@ -191,6 +191,16 @@ export class Constants {
     static HUD_DEAD_FONT = '48px VT323, Arial';
     static HUD_DEAD_TEXT = 'You died';
 
+    // What the main quest says (see Story.js)
+    static GOAL_COLOR = '#ffe2a6';
+    static GOAL_PADDING_PX = 4;
+    static NEW_GOAL_TIME_MS = 3000;
+    static NEW_GOAL_WIDTH_PX = 560; // at most, if there is so much room
+    static LAST_WORDS_TIME_MS = 6000;
+    static LAST_WORDS_COLOR = '#f0e8d6';
+    static STORY_FONT = '28px VT323, Arial'; // of a new goal and of last words
+    static STORY_LINE_HEIGHT_PX = 28;
+
     // The texts in the world: names over heroes, and those at items and passages (see drawOutlinedText() in GameObject.js)
     static WORLD_TEXT_COLOR = '#f0e8d6';
     static WORLD_TEXT_OUTLINE_COLOR = '#0c0e13';

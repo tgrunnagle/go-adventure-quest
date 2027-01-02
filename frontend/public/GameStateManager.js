@@ -14,6 +14,7 @@ import { OWN_ONLY_SOUNDS, SoundPlayer } from './Sounds.js';
 import { itemInReach } from './Inventory.js';
 import { npcInReach } from './Talk.js';
 import { FRAMES, sprites } from './Sprites.js';
+import { Story } from './Story.js';
 import { Walls } from './Walls.js';
 import { worksWith } from './Progression.js';
 import { weaponOf } from './Weapons.js';
@@ -50,6 +51,7 @@ export class GameStateManager {
         this.walls = new Walls();
         this.sounds = new SoundPlayer();
         this.killFeed = new KillFeed();
+        this.story = new Story();
         this.impact = new Impact();
         // The picture of the world shown during a hit-pause, and the start of
         // the hit-pause it was drawn for
@@ -94,6 +96,7 @@ export class GameStateManager {
         this.walls.reset();
         this.animationManager.reset();
         this.impact.reset();
+        this.story.leaveZone();
         this.heldPauseStartMs = null;
         this.solids = null;
         this.prediction.leave();
@@ -107,6 +110,7 @@ export class GameStateManager {
         this.camera = new Camera();
         this.cameraPlace = null;
         this.killFeed.reset();
+        this.story.reset();
         sprites.reset();
         this.prediction = this.newPrediction();
         this.startUpdateOrder();
@@ -234,6 +238,7 @@ export class GameStateManager {
                 }
             }, this);
             this.updatePrediction(payload);
+            this.story.setGoal(this.gameObjects[this.currentPlayerObjectId]?.serverState.goal);
         } else {
             // For full updates with no game objects, reset all objects
             if (payload.fullUpdate) {
@@ -285,6 +290,9 @@ export class GameStateManager {
                         break;
                     case "actor_died":
                         this.handleActorDied(event.data);
+                        break;
+                    case "actor_spoke":
+                        this.story.say(event.data["text"]);
                         break;
                     default:
                         console.error('Unknown event type: ' + event.type);
@@ -400,8 +408,11 @@ export class GameStateManager {
         const [width, height] = [this.canvasSizeX / this.gamePxPerOverlayPx, this.canvasSizeY / this.gamePxPerOverlayPx];
         canvasCtx.save();
         canvasCtx.scale(this.gamePxPerOverlayPx, this.gamePxPerOverlayPx);
-        this.gameObjects[this.currentPlayerObjectId]?.drawHud(canvasCtx, width, height, timestamp, simMs);
-        Object.values(this.gameObjects).forEach(object => object.drawBossBar?.(canvasCtx, width, height));
+        // The goal is at the lower edge, and all else there above it
+        const bottom = this.story.renderGoal(canvasCtx, width, height);
+        this.gameObjects[this.currentPlayerObjectId]?.drawHud(canvasCtx, width, height, bottom, timestamp, simMs);
+        Object.values(this.gameObjects).forEach(object => object.drawBossBar?.(canvasCtx, width, bottom));
+        this.story.render(canvasCtx, timestamp, width, height, bottom);
         const trainingInfoBottom = this.drawTrainingInfo(canvasCtx, width);
         this.killFeed.render(canvasCtx, timestamp, width - Constants.OVERLAY_MARGIN_PX,
             trainingInfoBottom + Constants.OVERLAY_MARGIN_PX);
