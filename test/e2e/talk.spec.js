@@ -1,5 +1,5 @@
 import { createGame, expect, expectShown, heldObjects, heroOf, joinGame, menuOf, test } from './game.js';
-import { runAlong, walkToPlace } from './quest.js';
+import { killSkeleton, runAlong, walkToPlace } from './quest.js';
 
 const talkWindow = (page, name = 'Maren') => page.getByRole('dialog', { name });
 const npcOf = async (page, name) => (await heldObjects(page, 'npc')).find(npc => npc.name === name);
@@ -87,4 +87,47 @@ test('a player finds the cart on the Moor, and gets a longsword from the Peddler
   await expect(inventory.getByRole('listitem')).toHaveCount(2);
   await expect(inventory.getByRole('listitem').filter({ hasText: 'Longsword' })).toHaveCount(1);
   expect((await heroOf(alice, 'Alice')).xp).toBe(170);
+});
+
+// AC1.1 of Lastlight and its stories
+test('a player finds the first hiding place of Pell in the Vale, gets experience for it, and Pell knows', async ({ newPlayerPage }) => {
+  // She fights the skeleton outside the camp, which would follow her, and then runs there and back for about 15 s
+  test.setTimeout(90_000);
+  const alice = await newPlayerPage();
+  await createGame(alice, 'Alice');
+  await expect.poll(() => heroOf(alice, 'Alice')).toBeDefined();
+  const say = (name, text) => talkWindow(alice, name).getByRole('button', { name: text }).click();
+
+  await walkToPlace(alice, 'Alice', { x: 130, y: 90 });
+  await alice.keyboard.press('e');
+  await say('Pell', 'Do you want to play a game?');
+  await say('Pell', 'Where is the one in the Vale?');
+  await expect(talkWindow(alice, 'Pell')).toContainText('along the top of the Vale');
+  await say('Pell', "I'll find him.");
+  await expect(talkWindow(alice, 'Pell')).toHaveCount(0);
+
+  await walkToPlace(alice, 'Alice', { x: 250, y: 200 });
+  await killSkeleton(alice, 'Alice');
+  const { xp } = await heroOf(alice, 'Alice');
+
+  // Along the northern edge into the dead end
+  await runAlong(alice, 'Alice', [{ x: 480, y: 220 }, { x: 500, y: 50 }, { x: 960, y: 50 }]);
+  await walkToPlace(alice, 'Alice', { x: 1010, y: 50 });
+  await expectShown([alice], 'A Wooden Horse', 'E to talk');
+  await alice.keyboard.press('e');
+  await say('A Wooden Horse', 'Found you.');
+  await expect(talkWindow(alice, 'A Wooden Horse')).toContainText('You got: 20 experience');
+  await expect.poll(async () => (await heroOf(alice, 'Alice')).xp).toBe(xp + 20);
+  await say('A Wooden Horse', 'Put it back.');
+  await expect(talkWindow(alice, 'A Wooden Horse')).toHaveCount(0);
+
+  await runAlong(alice, 'Alice', [{ x: 960, y: 50 }, { x: 500, y: 50 }, { x: 480, y: 200 }, { x: 250, y: 200 }]);
+  await walkToPlace(alice, 'Alice', { x: 130, y: 90 });
+  await alice.keyboard.press('e');
+  await expect(talkWindow(alice, 'Pell')).toContainText('You found my horse!');
+  await expect(talkWindow(alice, 'Pell')).not.toContainText('You got');
+  await say('Pell', 'Tell me about the others.');
+  await expect(talkWindow(alice, 'Pell').getByRole('button', { name: 'Where is the one on the Moor?' })).toBeVisible();
+  await expect(talkWindow(alice, 'Pell').getByRole('button', { name: 'Where is the one in the Vale?' })).toHaveCount(0);
+  expect((await heroOf(alice, 'Alice')).xp).toBe(xp + 20);
 });

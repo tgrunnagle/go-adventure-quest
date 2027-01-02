@@ -47,7 +47,7 @@ follows a script that finds its way around walls (`backend/pkg/quest/raid.go`, `
   guard break, parry and stagger, when an attack settles whether it hurts a hero, and what counts on a slow connection
 - [Items of the quest](backend/items.md): weapons and attack sets, items on the ground and held, picking
   up, equipping and dropping
-- [NPCs and conversations](backend/npcs.md): who talks on the maps, the files with their lines, the facts that heroes keep, conditions, rewards, when a conversation begins and ends
+- [NPCs and conversations](backend/npcs.md): who talks on the maps, the files with their lines, the side stories, the facts that heroes keep, conditions, rewards, when a conversation begins and ends
 - [Experience, levels, attributes and skills](backend/progression.md): what a kill gives, who gets it, the levels, what their points give
 - [Mana and spells](backend/spells.md): what a spell costs, those of Fire, Frost and Lightning, slows, the chain, explosions
 - [Control of enemies in live games](backend/enemy-control.md): the Bot Service's enemy controller, its token

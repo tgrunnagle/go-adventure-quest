@@ -191,6 +191,7 @@ test('figures, weapons and the fire keep their size on the screen and fill their
         archerBow0: [20, 30], heroBow0: [20, 30], hunterBow0: [20, 30], bolt: [24, 10], heavyBolt: [38, 16], firebolt: [30, 14], fireball: [40, 22], icebolt: [32, 14], lightning: [46, 12], glaive: [52, 18], greatsword: [46, 14], shield: [12, 32], shieldDown: [12, 16],
         guard: [16, 44], reticle: [30, 30], fireOut: [28, 32], fireLit0: [28, 32], fireLit1: [28, 32],
         maren: [32, 36], tobb: [32, 36], hangedMan: [56, 72], ilse: [32, 36], peddler: [32, 40], cart: [64, 36],
+        pell: [24, 30], dace: [32, 36], aldous: [32, 40], woodenHorse: [28, 28], ragDoll: [20, 26], tinWhistle: [28, 18], inscription: [36, 36],
     };
     for (const [name, [width, height]] of Object.entries(sizes)) {
         const ctx = recordingContext();
@@ -549,7 +550,7 @@ test('every sprite is used: each sheet holds frames or is a backdrop, and the cl
     for (const ms of Array.from({ length: 20 }, (_, i) => i * 100)) for (const seenBy of [viewer, undefined]) {
         draw(ctx => new (RENDERERS.get('checkpoint'))({ id: 'c', objectType: 'checkpoint', x: 1, y: 1, rad: 14 }).render(ctx, clockMs + ms, seenBy));
     }
-    for (const look of ['maren', 'tobb', 'hangedMan', 'ilse', 'peddler', 'cart']) {
+    for (const look of ['maren', 'tobb', 'hangedMan', 'ilse', 'peddler', 'cart', 'pell', 'dace', 'aldous', 'woodenHorse', 'ragDoll', 'tinWhistle', 'inscription']) {
         draw(ctx => new (RENDERERS.get('npc'))({ id: 'n', objectType: 'npc', name: 'N', look, x: 1, y: 1 }).render(ctx, clockMs));
     }
     draw(ctx => sprites.draw(ctx, 'reticle', 0, 0));
