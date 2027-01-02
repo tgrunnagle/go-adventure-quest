@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 
-import { Animation, WALK_CYCLE_PX } from '../public/Animation.js';
+import { Animation, CHARGE_STEP_MS, WALK_CYCLE_PX } from '../public/Animation.js';
 import { RENDERERS } from '../public/game_objects/registry.js';
 import { GameStateManager } from '../public/GameStateManager.js';
 import { FRAMES, sprites } from '../public/Sprites.js';
@@ -183,6 +183,23 @@ test('AC2.5: a walk of 56 px shows each frame once at any speed, and in reverse 
     assert.equal(walked.wayPx, 29.5);
     walked.walk({ x: 900, y: 0 }, 100, 0, 0);
     assert.equal(walked.wayPx, 29.5);
+});
+
+// no e2e because it needs exact times
+test('the strike of a charge is a loop with a time of its own at any speed, which ends with the state', () => {
+    for (const [kind, atk, body] of [['brute', undefined, 'bruteLow'], ['warden', 'charge', 'wardenLow']]) for (const speed of [200, 450]) {
+        const bull = drawnActor(enemy(kind, { atk, rad: 22, sw: 'strike', dx: speed, endMs: 0, partMs: 0 }));
+        const startMs = bull.clientState.lastUpdateFromServer;
+        const frameAt = (ms) => {
+            bull.animate(startMs + ms, 7000 + ms);
+            return picture(bull, startMs + ms).frames.find(name => name.startsWith(body));
+        };
+        const steps = [0, 0.9, 1.1, 1.9, 2.1, 3.1].map(share => frameAt(share * CHARGE_STEP_MS).at(-1));
+        assert.deepEqual(steps, ['0', '0', '1', '1', '0', '1'], `${kind} at ${speed} px/s`);
+        bull.setServerState({ ...bull.serverState, sw: 'recovery', dx: 0, endMs: 9000, partMs: 1200 });
+        bull.animate(startMs + 600, 7800);
+        assert.equal(bull.animation.step, 0);
+    }
 });
 
 // no e2e because the main path has no such room

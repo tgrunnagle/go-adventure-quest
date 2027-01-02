@@ -21,6 +21,8 @@ const DRAWN_SHARE = 0.8;
 // How far an actor goes on the ground in one cycle of its walk, and how many frames that has: one for each step
 export const WALK_CYCLE_PX = 56;
 const WALK_FRAMES = 2;
+// How long each of these frames shows in the strike of a charge, which has no length: a loop that ends with the state
+export const CHARGE_STEP_MS = 160;
 
 const clampShare = (share) => Math.max(0, Math.min(1, share));
 
@@ -47,8 +49,9 @@ export class Animation {
     progress = 0;
     endMs = 0;
     partMs = 0;
-    // The time of the page for which progress is
+    // The time of the page for which progress is, and that at which the part began to show
     atMs = 0;
+    sinceMs = 0;
     // How far the actor has walked since it stood, less than 0 if that was backwards, and how far behind that it is, as 0 or
     // less, since something put it back. And where it was last
     wayPx = 0;
@@ -61,7 +64,7 @@ export class Animation {
         const isSame = part === this.part && Math.abs(endMs - this.endMs) <= slackMs;
         [this.endMs, this.partMs] = [endMs, partMs];
         if (isSame) return;
-        [this.part, this.progress, this.atMs] = [part, 0, nowMs];
+        [this.part, this.progress, this.atMs, this.sinceMs] = [part, 0, nowMs, nowMs];
     }
 
     // Goes on to a time of the page. clockMs is the time then on the clock that endMs is of, or null if that is not known:
@@ -95,8 +98,9 @@ export class Animation {
         this.wayPx += (isBackwards ? -1 : 1) * Math.max(0, aheadPx);
     }
 
-    // The frame of the walk, which is the first one for an actor that stands
+    // The frame of the legs: in a charge by the time, and else by the way, which is the first one for an actor that stands
     get step() {
+        if (this.part === STRIKE) return Math.floor((this.atMs - this.sinceMs) / CHARGE_STEP_MS) % WALK_FRAMES;
         const share = this.wayPx / WALK_CYCLE_PX;
         return frameAt(share - Math.floor(share), WALK_FRAMES);
     }

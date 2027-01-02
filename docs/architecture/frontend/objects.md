@@ -81,7 +81,8 @@ nothing. `GameStateManager.render()` calls `animate()` of every object once for 
 the own hero the time of the page, as both numbers then come from the [prediction](prediction.md#the-numbers) (`clock()`). Progress never goes back within a part, and a part whose
 end has come holds its last frame until the state, or the prediction, says what is next. So the blow shows when the wind-up is left, and never before.
 Without `partMs`, or before the first sim time, a clip runs on by the time of the page from the first frame that showed the part, with the
-length that is known or a default one. Parts without a length, the strike of a charge and a stagger, have no progress: they are loops or still pictures that end with the state.
+length that is known or a default one. Parts without a length, the strike of a charge and a stagger, have no progress: they are loops with a time of their own that end with the state. In a charge the two frames of the legs
+show for `CHARGE_STEP_MS` (160 ms) each, at any speed.
 
 | Clip | At a progress |
 |---|---|
