@@ -47,7 +47,7 @@ follows a script that finds its way around walls (`backend/pkg/quest/raid.go`, `
   guard break, parry and stagger, when an attack settles whether it hurts a hero, and what counts on a slow connection
 - [Items of the quest](backend/items.md): weapons and attack sets, items on the ground and held, picking
   up, equipping and dropping
-- [NPCs and conversations](backend/npcs.md): who talks on the maps, the files with their lines, the facts that heroes keep, conditions, rewards, when a conversation begins and ends
+- [NPCs and conversations](backend/npcs.md): who talks on the maps, the files with their lines, the side stories, the facts that heroes keep, conditions, rewards, when a conversation begins and ends
 - [Experience, levels, attributes and skills](backend/progression.md): what a kill gives, who gets it, the levels, what their points give
 - [Mana and spells](backend/spells.md): what a spell costs, those of Fire, Frost and Lightning, slows, the chain, explosions
 - [Control of enemies in live games](backend/enemy-control.md): the Bot Service's enemy controller, its token
@@ -160,6 +160,7 @@ module's `initGame()`.
 | Change training metrics or the dashboard | [bot/registry.md](bot/registry.md#metrics-logging-trainingmetrics), [bot/cli-and-config.md](bot/cli-and-config.md#dashboard-dashboard) | `bot2/src/bot/training/metrics/`, `bot2/src/bot/dashboard/` |
 | Change bot2's game client, its bot players or the Bot Service | [bot/bots-and-service.md](bot/bots-and-service.md) | `bot2/src/bot/bots/`, `bot2/src/bot/client/`, `bot2/src/bot/service/` |
 | Add or change a CLI command | [bot/cli-and-config.md](bot/cli-and-config.md) | `bot2/src/bot/cli/` |
+| Change when an animation shows which frame | [frontend/objects.md](frontend/objects.md#clips-animationjs) | `frontend/public/Animation.js`, `Weapons.js`, `game_objects/ActorGameObject.js` |
 | Draw a new type of object | [frontend/objects.md](frontend/objects.md#renderers-registryjs) | `frontend/public/game_objects/registry.js` |
 | Change how the client applies updates | [frontend/engine.md](frontend/engine.md) | `frontend/public/GameStateManager.js` |
 | Change the client's input, gamepad or aiming | [frontend/input.md](frontend/input.md) | `frontend/public/GameModule.js`, `WalkKeys.js`, `Gamepad.js`, `Aim.js` |
@@ -209,6 +210,9 @@ Each term links to the section that defines it.
 - **Mana**: what a hero spends on spells. It comes back all the time ([mana](backend/spells.md#mana)).
 - **Roll**: the dodge of a hero: a quick move in one direction, and then a moment of standing
   ([the roll](backend/defence.md#the-roll)).
+- **Part**: a stretch of what an actor does: the wind-up, strike or recovery of an attack, or the move or the crouch of a roll
+  ([its state keys](backend/defence.md#state-keys-and-event)).
+- **Clip**: the frames that show what an actor does, with a stretch for each part ([clips](frontend/objects.md#clips-animationjs)).
 - **I-frames**: the first 300 ms of a roll, in which no attack hurts the hero
   ([the roll](backend/defence.md#the-roll), [when an attack settles](backend/defence.md#when-an-attack-settles)).
 - **Guard**: what a hero, a shieldbearer or Mother Osk holds up against blows from the front. A blocked blow costs stamina in place of health

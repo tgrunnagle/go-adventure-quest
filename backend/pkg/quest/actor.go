@@ -306,6 +306,8 @@ func (a *Actor) publish(items []*Item) bool {
 		constants.StateDead:   a.dead,
 		StateSwing:            a.swing(),
 		StateAct:              a.act(),
+		StateEndMs:            a.endMs(),
+		StatePartMs:           a.partMs(),
 	}
 	if a.brain == nil {
 		next[StateKills] = a.stats.kills
@@ -328,7 +330,7 @@ func (a *Actor) publish(items []*Item) bool {
 			next[StateEquipped] = a.equipped.GetID()
 		}
 		next[StateAck], next[StateAckMs] = a.ack.shown, a.ack.shownAtMs
-		next[StateEndMs], next[StateWait] = a.endMs(), a.waiting()
+		next[StateWait] = a.waiting()
 	} else {
 		next[StateEngaged] = a.brain.target != nil
 		next[StateControlled] = a.followsInputs()

@@ -17,7 +17,7 @@ Read before changing `backend/`. How it works: [architecture docs](../architectu
 Prefer using `task` commands for building, testing, and validation (see `Taskfile.yml`):
 
 - `task be:build` - Build the backend application
-- `task be:test` - Run all unit tests with verbose output
+- `task be:test` - Run all unit tests with verbose output, one package at a time (`-p 1`, as in `be:test:cover` and `be:test:race`), so that no other package's tests slow the one that measures the throughput of training steps
 - `task be:test:short` - Run tests in short mode (faster)
 - `task be:test:cover` - Run all unit tests with coverage; writes a per-package table to `backend/coverage.md`
 - `task be:test:race` - Run all unit tests with the race detector (needs cgo and a C compiler)

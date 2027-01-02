@@ -1,21 +1,15 @@
 import { wrapAngle } from '../Aim.js';
+import { Animation, frameAt, RECOVER, RECOVERY, ROLL, STRIKE, WINDUP } from '../Animation.js';
 import { groundOval, project, projectAngle, projectedLength } from '../Camera.js';
 import { Constants } from '../Constants.js';
 import { drawNova } from '../NovaEffects.js';
 import { playerColor } from '../PlayerColor.js';
-import { levelShare, novaReachOf, skillSlots, sweepOfSkill, tauntRadiusOf } from '../Progression.js';
+import { Cooldowns, levelShare, novaReachOf, skillSlots, sweepOfSkill, tauntRadiusOf } from '../Progression.js';
 import { FRAMES, ROLL_FRAMES, sprites } from '../Sprites.js';
-import { bowPose, MAUL_RAISED_RAD, REST_RAD, SKILL_LOOKS, sweepPose, weaponAngle, weaponOf, WINDUP } from '../Weapons.js';
+import { bowPose, MAUL_RAISED_RAD, REST_RAD, SKILL_LOOKS, sweepPose, weaponAngle, weaponOf } from '../Weapons.js';
 import { drawAtScale, drawOutlinedText, GameObjectWithPosition } from './GameObject.js';
 
-// The parts of an attack in the state `sw`, SwingWindup, SwingStrike and SwingRecovery on the server.
-// Only a charge has a strike
-const STRIKE = 'strike';
-const RECOVERY = 'recovery';
-// The part of a roll in which a hero moves, in the state `act`, ActRoll on the server
-const ROLL = 'roll';
-// The other values of `act`: a hero after a roll, an actor whose guard is up, and one that can do nothing
-const RECOVER = 'recover';
+// The other values of the state `act`: an actor whose guard is up, and one that can do nothing
 const GUARD = 'guard';
 const STAGGER = 'stagger';
 // The state `atk` of an enemy with several attacks in its charge, MechanicCharge on the server
@@ -56,16 +50,9 @@ export function facingOf(dir, before = null) {
 class ActorGameObject extends GameObjectWithPosition {
     constructor(serverState, clientState) {
         super(serverState, clientState);
-        // When the part of the attack that the actor is in began
-        this.swingStartMs = performance.now();
+        this.animation = new Animation();
         this.flashStartMs = null;
         this.facing = null;
-    }
-
-    setServerState(state, key = null) {
-        const swing = this.serverState.sw;
-        super.setServerState(state, key);
-        if (this.serverState.sw !== swing) this.swingStartMs = performance.now();
     }
 
     changeSounds(prev, next) {
@@ -86,6 +73,20 @@ class ActorGameObject extends GameObjectWithPosition {
     // The state that the actor is drawn with
     get shown() {
         return this.serverState;
+    }
+
+    // The clock that the end of what the actor is shown to do is of, and how far that end can move without a new beginning
+    clock(timestamp, simMs) {
+        return { clockMs: simMs, slackMs: 0 };
+    }
+
+    animate(timestamp, simMs) {
+        const place = this.place(timestamp); // Also brings what it is shown to do up to date
+        const { sw, act, endMs, partMs, dx, dy } = this.shown;
+        const { clockMs, slackMs } = this.clock(timestamp, simMs);
+        this.animation.show(sw || act || '', { endMs, partMs, slackMs }, timestamp);
+        this.animation.run(clockMs, timestamp);
+        this.animation.walk(place, dx, dy, this.direction() ?? 0);
     }
 
     // Shows for a moment that a blow has hit the actor
@@ -157,8 +158,7 @@ class ActorGameObject extends GameObjectWithPosition {
     drawSprites(canvasCtx, timestamp, x, y, dir) {
         this.facing = facingOf(dir, this.facing);
         const { pose, flip } = FACINGS[this.facing];
-        const isWalking = Boolean(this.shown.dx || this.shown.dy);
-        const step = isWalking ? Math.floor(timestamp / Constants.ACTOR_WALK_FRAME_MS) % 2 : 0;
+        const { step } = this.animation;
         const { w, h } = FRAMES[this.sprite + pose + step];
         const [left, top] = [x - w / 2, y - h];
         const middle = y - Constants.BODY_HEIGHT_PX;
@@ -190,9 +190,7 @@ class ActorGameObject extends GameObjectWithPosition {
     // Around the middle of the body at (x, y), pointing along a direction on the ground as it looks on the screen, and as
     // long as that shows what it covers of the ground. The tip of a weapon that sweeps is at the end of its reach
     drawWeapon(canvasCtx, timestamp, x, y, dir) {
-        const { sw } = this.shown;
-        const sec = Math.max(0, timestamp - this.swingStartMs) / 1000;
-        const { frame, angle } = this.weaponPose(sw, sec);
+        const { frame, angle } = this.weaponPose(this.shown.sw, this.animation.progress);
         const { rad } = this.serverState;
         const grip = rad - Constants.ACTOR_WEAPON_INSET_PX;
         const { w: width, h: height } = FRAMES[frame];
@@ -242,14 +240,19 @@ export class HeroGameObject extends ActorGameObject {
     sprite = 'hero';
     tintSprite = 'heroTint';
     healthColor = Constants.HERO_HEALTH_COLOR;
-    // When its last roll began, and where that goes, as an index in FACINGS
-    rollStartMs = null;
+    // Where its last roll goes, as an index in FACINGS
     rollFacing = 0;
+    cooldowns = new Cooldowns();
     staminaFlashStartMs = null;
     manaFlashStartMs = null;
     // For the hero of this page's player, its Prediction, and what that said last (see at() there), or null
     prediction = null;
     predicted = null;
+
+    constructor(serverState, clientState) {
+        super(serverState, clientState);
+        this.cooldowns.note(this.serverState);
+    }
 
     // The hero of this page's player is where its inputs lead, and does what they say
     interpPosition(timestamp) {
@@ -258,18 +261,23 @@ export class HeroGameObject extends ActorGameObject {
         this.predicted = predicted;
         if (!predicted) return super.interpPosition(timestamp);
 
-        const { x, y, dx, dy, sw, act, startedBy } = predicted;
+        const { x, y, dx, dy, act, startedBy } = predicted;
         // It looks where the player aimed as the attack, the skill or the roll began
         if (startedBy) startedBy.dir ??= this.clientState.dir;
-        if (sw !== last.sw) this.swingStartMs = timestamp;
-        if (act === ROLL) this.noteRoll(last.act !== ROLL, timestamp, dx, dy, this.shown.dir);
+        if (act === ROLL) this.noteRoll(last.act !== ROLL, dx, dy, this.shown.dir);
         return { predictedX: x, predictedY: y };
     }
 
     get shown() {
         if (!this.predicted) return this.serverState;
-        const { dx, dy, sw, atk, act, startedBy } = this.predicted;
-        return { ...this.serverState, dx, dy, sw, atk, act, dir: startedBy?.dir ?? this.serverState.dir };
+        const { dx, dy, sw, atk, act, endMs, partMs, startedBy } = this.predicted;
+        return { ...this.serverState, dx, dy, sw, atk, act, endMs, partMs, dir: startedBy?.dir ?? this.serverState.dir };
+    }
+
+    // The prediction gives the ends in the time of the page, and moves them a bit with each state. A new part of the same
+    // kind ends more than `partMs` after the last one, so a smaller shift is the same part
+    clock(timestamp, simMs) {
+        return this.predicted ? { clockMs: timestamp, slackMs: this.predicted.partMs } : super.clock(timestamp, simMs);
     }
 
     get weapon() {
@@ -285,8 +293,8 @@ export class HeroGameObject extends ActorGameObject {
         return sweepOfSkill(this.serverState, this.shown.atk) ?? this.weapon.sweep;
     }
 
-    weaponPose(swing, sec) {
-        return this.weapon.pose(swing, sec, { ...SKILL_LOOKS.get(this.shown.atk), ...this.sweep });
+    weaponPose(swing, progress) {
+        return this.weapon.pose(swing, progress, { ...SKILL_LOOKS.get(this.shown.atk), ...this.sweep });
     }
 
     get isFollowed() {
@@ -309,21 +317,16 @@ export class HeroGameObject extends ActorGameObject {
 
     setServerState(state, key = null) {
         const { act } = this.serverState;
-        const { swingStartMs } = this;
         super.setServerState(state, key);
-        if (this.predicted) {
-            // interpPosition() times the predicted swing. The server shows it later, which must not start it again
-            this.swingStartMs = swingStartMs;
-        } else if (this.serverState.act === ROLL) {
-            this.noteRoll(act !== ROLL, performance.now(), this.serverState.dx, this.serverState.dy, this.serverState.dir);
+        this.cooldowns.note(this.serverState);
+        // interpPosition() notes a predicted roll
+        if (!this.predicted && this.serverState.act === ROLL) {
+            this.noteRoll(act !== ROLL, this.serverState.dx, this.serverState.dy, this.serverState.dir);
         }
     }
 
-    noteRoll(isNew, nowMs, dx, dy, dir) {
-        if (isNew) {
-            this.rollStartMs = nowMs;
-            this.rollFacing = facingOf(dir);
-        }
+    noteRoll(isNew, dx, dy, dir) {
+        if (isNew) this.rollFacing = facingOf(dir);
         // Against a wall it goes on turning the same way
         if (Math.hypot(dx || 0, dy || 0) > 1) this.rollFacing = facingOf(Math.atan2(dy, dx), this.rollFacing);
     }
@@ -335,13 +338,13 @@ export class HeroGameObject extends ActorGameObject {
         const { x, y } = project(this.place(timestamp)); // Also brings what it is shown to do up to date
         const { sw, atk, dead } = this.shown;
         if (!sw || dead) return;
-        const sec = Math.max(0, timestamp - this.swingStartMs) / 1000;
+        const { progress } = this.animation;
         const reach = novaReachOf(atk);
-        if (reach !== null) drawNova(canvasCtx, x, y, this.serverState.rad + reach, sw === WINDUP ? null : sec);
+        if (reach !== null) drawNova(canvasCtx, x, y, this.serverState.rad + reach, sw === WINDUP ? null : progress);
         const radius = tauntRadiusOf(this.serverState, atk);
         if (radius === null) return;
         canvasCtx.save();
-        canvasCtx.globalAlpha = sw === WINDUP ? Constants.HERO_TAUNT_WINDUP_ALPHA : Math.max(0, 1 - sec / Constants.HERO_TAUNT_FADE_SEC);
+        canvasCtx.globalAlpha = sw === WINDUP ? Constants.HERO_TAUNT_WINDUP_ALPHA : 1 - progress;
         canvasCtx.strokeStyle = Constants.HERO_TAUNT_COLOR;
         canvasCtx.lineWidth = 3;
         canvasCtx.beginPath();
@@ -350,16 +353,15 @@ export class HeroGameObject extends ActorGameObject {
         canvasCtx.restore();
     }
 
-    // In a roll it is a ball that turns, and then crouches as it began, without a weapon in its hand
+    // In a roll it is a ball that turns once, and then crouches as it began, without a weapon in its hand
     drawSprites(canvasCtx, timestamp, x, y, dir) {
         const { act } = this.shown;
         if (act !== ROLL && act !== RECOVER) {
             super.drawSprites(canvasCtx, timestamp, x, y, dir);
             return;
         }
-        const turned = Math.floor(Math.max(0, timestamp - this.rollStartMs) / Constants.HERO_ROLL_FRAME_MS);
         const { pose, flip } = FACINGS[this.rollFacing];
-        const frame = `Roll${pose}${act === ROLL ? turned % ROLL_FRAMES : 0}`;
+        const frame = `Roll${pose}${act === ROLL ? frameAt(this.animation.progress, ROLL_FRAMES) : 0}`;
         const { w, h } = FRAMES[this.sprite + frame];
         const [left, top] = [x - w / 2, y - h];
         canvasCtx.save();
@@ -371,11 +373,11 @@ export class HeroGameObject extends ActorGameObject {
 
     // The flame, the ice or the spark of a spell in the wind-up of its cast: it grows in front of the hero,
     // as long as the projection shows that way
-    drawCast(canvasCtx, timestamp, x, y, dir) {
+    drawCast(canvasCtx, x, y, dir) {
         const { sw, atk, rad } = this.shown;
-        const { cast, castSec } = SKILL_LOOKS.get(atk) ?? {};
+        const { cast } = SKILL_LOOKS.get(atk) ?? {};
         if (!cast || sw !== WINDUP) return;
-        const size = Math.min(1, Math.max(0, timestamp - this.swingStartMs) / 1000 / castSec);
+        const size = this.animation.progress;
         const { w, h } = FRAMES[cast];
         const foreshortening = projectedLength(dir);
         canvasCtx.save();
@@ -392,7 +394,7 @@ export class HeroGameObject extends ActorGameObject {
         const { act, rad } = this.shown;
         if (act !== GUARD) {
             super.drawWeapon(canvasCtx, timestamp, x, y, dir);
-            this.drawCast(canvasCtx, timestamp, x, y, dir);
+            this.drawCast(canvasCtx, x, y, dir);
             return;
         }
         const { frame } = this.weaponPose('', 0);
@@ -440,15 +442,24 @@ export class HeroGameObject extends ActorGameObject {
         drawAtScale(canvasCtx, x, top - 13, gamePxPerOverlayPx, () => drawOutlinedText(canvasCtx, this.serverState.name));
     }
 
-    // The bar with its active skills to the right of its numbers, from left on and down to bottom
-    drawSkills(canvasCtx, left, bottom, simMs) {
+    // The bar with its active skills to the right of its numbers, from left on and down to bottom. Behind the texts of a slot a
+    // shade sinks as the cooldown runs down, and as that is over the slot flashes
+    drawSkills(canvasCtx, left, bottom, timestamp, simMs) {
         const [width, height] = [Constants.HUD_SKILL_WIDTH_PX, Constants.HUD_SKILL_HEIGHT_PX];
         const [top, padding] = [bottom - height, Constants.HUD_SKILL_PADDING_PX];
         canvasCtx.textBaseline = 'top';
-        skillSlots(this.serverState, simMs).forEach(({ key, name, isDimmed, secondsLeft }, i) => {
+        this.cooldowns.show(timestamp, simMs);
+        skillSlots(this.serverState, simMs, this.cooldowns).forEach(({ key, id, name, isDimmed, secondsLeft, shareLeft }, i) => {
             const x = left + i * (width + Constants.HUD_BAR_GAP_PX);
             canvasCtx.fillStyle = Constants.HUD_BG_COLOR;
             canvasCtx.fillRect(x, top, width, height);
+            if (shareLeft > 0) {
+                canvasCtx.fillStyle = Constants.HUD_SKILL_SHADE_COLOR;
+                canvasCtx.fillRect(x, bottom - height * shareLeft, width, height * shareLeft);
+            } else if (this.cooldowns.isFlashing(id, timestamp)) {
+                canvasCtx.fillStyle = Constants.HUD_SKILL_READY_COLOR;
+                canvasCtx.fillRect(x, top, width, height);
+            }
             canvasCtx.save();
             if (!name || isDimmed || secondsLeft > 0) canvasCtx.globalAlpha = Constants.HUD_SKILL_DIMMED_ALPHA;
             canvasCtx.fillStyle = Constants.HUD_TEXT_COLOR;
@@ -508,7 +519,7 @@ export class HeroGameObject extends ActorGameObject {
         canvasCtx.textAlign = 'left';
         canvasCtx.fillText(`Weapon: ${this.weapon.name}`, left + padding, textY + Constants.HUD_LINE_HEIGHT_PX);
 
-        this.drawSkills(canvasCtx, left + barWidth + 2 * padding + Constants.HUD_BAR_GAP_PX, top + boxHeight, simMs);
+        this.drawSkills(canvasCtx, left + barWidth + 2 * padding + Constants.HUD_BAR_GAP_PX, top + boxHeight, timestamp, simMs);
 
         if (dead) {
             canvasCtx.font = Constants.HUD_DEAD_FONT;
@@ -525,7 +536,7 @@ export class HeroGameObject extends ActorGameObject {
 
 // How each kind of enemy looks and sounds, by its state `kind`: its sprite and, if it has one of its own,
 // that of the wind-up and the strike of its charge, its colour, the sound of its blow, and the frame and the angle of
-// its weapon, from the direction of the enemy, in a part of its attack that began sec ago. One with a sweep has the reach
+// its weapon, from the direction of the enemy, at a progress of a part of its attack. One with a sweep has the reach
 // and the arc of it, which are those of backend/pkg/quest/kinds.json, which a test compares. One with several attacks
 // is told which it is. One that can guard has the frames of its shield too
 export const ENEMY_LOOKS = new Map([
@@ -540,7 +551,7 @@ export const ENEMY_LOOKS = new Map([
         sprite: 'archer',
         color: Constants.ARCHER_COLOR,
         attackSound: 'shot',
-        weaponPose: bowPose(['archerBow0', 'archerBow1', 'archerBow2'], Constants.ACTOR_BOW_DRAW_SEC),
+        weaponPose: bowPose(['archerBow0', 'archerBow1', 'archerBow2']),
     }],
     ['brute', {
         sprite: 'brute',
@@ -561,7 +572,7 @@ export const ENEMY_LOOKS = new Map([
         sprite: 'hunter',
         color: Constants.HUNTER_COLOR,
         attackSound: 'shot',
-        weaponPose: bowPose(['hunterBow0', 'hunterBow1', 'hunterBow2'], Constants.ACTOR_BOW_DRAW_SEC),
+        weaponPose: bowPose(['hunterBow0', 'hunterBow1', 'hunterBow2']),
     }],
     ['shieldbearer', {
         sprite: 'shieldbearer',
@@ -578,8 +589,8 @@ export const ENEMY_LOOKS = new Map([
         attackSound: 'swing',
         // Raised to one side for a sweep, and pointed ahead for a charge, after which it is at rest
         sweep: { reachPx: 44, halfArcRad: 1.2 },
-        weaponPose: (swing, sec, sweep, attack) => {
-            if (attack !== CHARGE) return { frame: 'glaive', angle: weaponAngle(swing, sec, sweep) };
+        weaponPose: (swing, progress, sweep, attack) => {
+            if (attack !== CHARGE) return { frame: 'glaive', angle: weaponAngle(swing, progress, sweep) };
             return { frame: 'glaive', angle: swing === RECOVERY ? REST_RAD : 0 };
         },
     }],
@@ -590,8 +601,8 @@ export const ENEMY_LOOKS = new Map([
         attackSound: 'swing',
         sweep: { reachPx: 54, halfArcRad: 1.6 },
         // Raised to one side for a sweep. For a charge she drags it behind her: it is she that hits
-        weaponPose: (swing, sec, sweep, attack) => {
-            if (attack !== CHARGE) return { frame: 'bellMace', angle: weaponAngle(swing, sec, sweep) };
+        weaponPose: (swing, progress, sweep, attack) => {
+            if (attack !== CHARGE) return { frame: 'bellMace', angle: weaponAngle(swing, progress, sweep) };
             return { frame: 'bellMace', angle: swing === RECOVERY ? REST_RAD : Constants.OSK_DRAGGED_RAD };
         },
         shield: { up: 'oskShield', down: 'oskShieldDown', asidePx: 18, belowPx: 2 },
@@ -644,8 +655,8 @@ export class EnemyGameObject extends ActorGameObject {
         return this.look.sweep;
     }
 
-    weaponPose(swing, sec) {
-        return this.look.weaponPose(swing, sec, this.sweep, this.serverState.atk);
+    weaponPose(swing, progress) {
+        return this.look.weaponPose(swing, progress, this.sweep, this.serverState.atk);
     }
 
     renderOver(canvasCtx, timestamp, viewer, gamePxPerOverlayPx) {

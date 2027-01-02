@@ -2,13 +2,13 @@ import { groundOval, project } from './Camera.js';
 import { Constants } from './Constants.js';
 
 // Draws the ring of ice of a hero that strikes all around it, with its feet at (x, y) on the screen: as far as it harms, which
-// is radius on the ground, and faint in the wind-up, for which sec is null. sec after that it has grown fast from the hero to
-// there, covers the ground in frost with shards of ice on its rim, and fades
-export function drawNova(canvasCtx, x, y, radius, sec) {
-    const isWindup = sec === null;
-    if (!isWindup && sec >= Constants.NOVA_TIME_SEC) return;
-    const grown = isWindup ? 1 : Math.min(1, sec / Constants.NOVA_GROW_SEC);
-    const alpha = isWindup ? Constants.NOVA_WINDUP_ALPHA : 1 - sec / Constants.NOVA_TIME_SEC;
+// is radius on the ground, and faint in the wind-up, for which progress is null. In the recovery, of which progress goes from 0
+// to 1, it grows fast from the hero to there, covers the ground in frost with shards of ice on its rim, and fades
+export function drawNova(canvasCtx, x, y, radius, progress) {
+    const isWindup = progress === null;
+    if (!isWindup && progress >= 1) return;
+    const grown = isWindup ? 1 : Math.min(1, progress / Constants.NOVA_GROW_SHARE);
+    const alpha = isWindup ? Constants.NOVA_WINDUP_ALPHA : 1 - progress;
     const oval = groundOval(radius * grown);
 
     canvasCtx.save();

@@ -191,6 +191,7 @@ test('figures, weapons and the fire keep their size on the screen and fill their
         archerBow0: [20, 30], heroBow0: [20, 30], hunterBow0: [20, 30], bolt: [24, 10], heavyBolt: [38, 16], firebolt: [30, 14], fireball: [40, 22], icebolt: [32, 14], lightning: [46, 12], glaive: [52, 18], greatsword: [46, 14], bellMace: [46, 18], oskShield: [14, 46], oskShieldDown: [18, 26], shield: [12, 32], shieldDown: [12, 16],
         guard: [16, 44], reticle: [30, 30], fireOut: [28, 32], fireLit0: [28, 32], fireLit1: [28, 32],
         maren: [32, 36], tobb: [32, 36], hangedMan: [56, 72], ilse: [32, 36], peddler: [32, 40], cart: [64, 36],
+        pell: [24, 30], dace: [32, 36], aldous: [32, 40], woodenHorse: [28, 28], ragDoll: [20, 26], tinWhistle: [28, 18], inscription: [36, 36],
     };
     for (const [name, [width, height]] of Object.entries(sizes)) {
         const ctx = recordingContext();
@@ -527,9 +528,12 @@ test('every sprite is used: each sheet holds frames or is a backdrop, and the cl
         ...['warden', 'osk'].flatMap(kind => ['sweep', 'charge'].map(atk => ({ objectType: 'enemy', kind, atk }))),
     ];
     for (const look of looks) for (const dir of DIRECTIONS) for (const sw of ['', 'windup', 'strike', 'recovery']) {
-        for (const ms of [0, 100, 200, 2000]) for (const dx of [0, 100]) {
-            const Renderer = RENDERERS.get(look.objectType);
-            draw(ctx => new Renderer(heroState('p', { ...look, dir, sw, dx })).render(ctx, clockMs + ms));
+        for (const progress of [0, 0.5, 1]) for (const walkedPx of [0, 14, 42]) {
+            const walk = walkedPx && { dx: 100 * Math.cos(dir), dy: 100 * Math.sin(dir) };
+            const actor = new (RENDERERS.get(look.objectType))(heroState('p', { ...look, dir, sw, ...walk, endMs: 1000 * (1 - progress), partMs: 1000 }));
+            const atMs = actor.clientState.lastUpdateFromServer;
+            for (const ms of [0, 10 * walkedPx]) actor.animate(atMs + ms, 0);
+            draw(ctx => actor.render(ctx, atMs + 10 * walkedPx));
         }
     }
     for (const act of ['guard', 'stagger']) for (const ms of [0, 150]) {
@@ -541,9 +545,9 @@ test('every sprite is used: each sheet holds frames or is a backdrop, and the cl
     // In the middle of each frame, as at its edge a rounding error decides which one shows
     for (const dir of DIRECTIONS) for (const ms of [50, 150, 250, 350]) {
         const roller = new HeroGameObject(heroState('p'));
-        roller.setServerState(heroState('p', { act: 'roll', dx: 270 * Math.cos(dir), dy: 270 * Math.sin(dir) }));
-        roller.rollStartMs = clockMs;
-        draw(ctx => roller.render(ctx, clockMs + ms));
+        roller.setServerState(heroState('p', { act: 'roll', dx: 270 * Math.cos(dir), dy: 270 * Math.sin(dir), endMs: 400, partMs: 400 }));
+        roller.animate(clockMs, ms);
+        draw(ctx => roller.render(ctx, clockMs));
     }
     // The rest of what lies on the ground, flies and burns
     draw(ctx => new (RENDERERS.get('bolt'))(boltState('b')).render(ctx, clockMs));
@@ -556,7 +560,7 @@ test('every sprite is used: each sheet holds frames or is a backdrop, and the cl
     for (const ms of Array.from({ length: 20 }, (_, i) => i * 100)) for (const seenBy of [viewer, undefined]) {
         draw(ctx => new (RENDERERS.get('checkpoint'))({ id: 'c', objectType: 'checkpoint', x: 1, y: 1, rad: 14 }).render(ctx, clockMs + ms, seenBy));
     }
-    for (const look of ['maren', 'tobb', 'hangedMan', 'ilse', 'peddler', 'cart']) {
+    for (const look of ['maren', 'tobb', 'hangedMan', 'ilse', 'peddler', 'cart', 'pell', 'dace', 'aldous', 'woodenHorse', 'ragDoll', 'tinWhistle', 'inscription']) {
         draw(ctx => new (RENDERERS.get('npc'))({ id: 'n', objectType: 'npc', name: 'N', look, x: 1, y: 1 }).render(ctx, clockMs));
     }
     draw(ctx => sprites.draw(ctx, 'reticle', 0, 0));

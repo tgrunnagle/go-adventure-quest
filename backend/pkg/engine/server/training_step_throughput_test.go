@@ -25,7 +25,8 @@ func TestHandleTrainingStep_Throughput_MeetsFloor(t *testing.T) {
 	if raceEnabled {
 		t.Skip("throughput test skipped under the race detector, which slows the simulation several times over")
 	}
-	// Not parallel: other tests running alongside would skew the measurement.
+	// Not parallel: other tests running alongside would skew the measurement. Those of other packages would
+	// too, so be:test and be:test:cover run one package at a time.
 
 	const (
 		roomCount     = 8

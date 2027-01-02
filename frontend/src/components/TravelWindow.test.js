@@ -3,7 +3,7 @@ import TravelWindow from './TravelWindow';
 
 // In the order of the server, which is that of the zones
 const MAPS = [
-  { type: 'vale', name: 'Vale', fires: [{ id: 'checkpoint-8-8', name: 'The Camp' }, { id: 'checkpoint-56-29', name: 'The Ruined Hall' }] },
+  { type: 'vale', name: 'Vale', fires: [{ id: 'checkpoint-8-8', name: 'Lastlight' }, { id: 'checkpoint-56-29', name: 'The Ruined Hall' }] },
   { type: 'arena', name: 'Arena', fires: [] },
   { type: 'moor', name: 'Moor', fires: [{ id: 'checkpoint-moor-105-60', name: 'The Eastern Moor' }, { id: 'checkpoint-moor-44-14', name: 'The Northern Moor' }] },
 ];
@@ -28,11 +28,11 @@ const buttons = () => screen.getAllByRole('button', { name: /^Travel to/ });
 test('the touched fires are listed by zone and name, in the order of the zones, and one touched meanwhile comes in', () => {
   const { onTravel, onClose, show } = renderWindow({ fires: ['checkpoint-moor-105-60', 'checkpoint-8-8'] });
   expect(screen.getByRole('dialog', { name: 'Travel' })).toBeTruthy();
-  expect(listed()).toEqual({ Vale: ['The CampYou are here'], Moor: ['The Eastern MoorTravel'] });
+  expect(listed()).toEqual({ Vale: ['LastlightYou are here'], Moor: ['The Eastern MoorTravel'] });
   expect(Object.keys(listed())).toEqual(['Vale', 'Moor']);
 
   show({ fires: ['checkpoint-moor-105-60', 'checkpoint-8-8', 'checkpoint-56-29'] });
-  expect(listed()).toEqual({ Vale: ['The CampYou are here', 'The Ruined HallTravel'], Moor: ['The Eastern MoorTravel'] });
+  expect(listed()).toEqual({ Vale: ['LastlightYou are here', 'The Ruined HallTravel'], Moor: ['The Eastern MoorTravel'] });
   expect(screen.queryByText('An enemy is after you')).toBeNull();
 
   buttons().forEach(button => fireEvent.click(button));
