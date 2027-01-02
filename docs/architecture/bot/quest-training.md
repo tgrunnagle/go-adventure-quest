@@ -45,7 +45,7 @@ reset.
 the archer, the brute and the shieldbearer (`LEARNABLE_KINDS`). At each reset the seed draws one of those that the map has (the arena has no shieldbearer),
 and then one enemy of that kind (`Quest.draw_learner()`), so each of these kinds is as likely as the others. The other
 enemies follow the server's [script](../backend/enemies.md#the-scripted-enemies). No inputs control a [script-only
-enemy](../backend/enemies.md#script-only-enemies), the marauder, the hunter or the Warden, so it never learns, but it
+enemy](../backend/enemies.md#script-only-enemies), the marauder, the hunter or a boss, so it never learns, but it
 fights beside a learner on a map that has it. A list that is empty or names an unknown or a script-only
 kind is refused before any room is created. A map without an enemy of these kinds stops the run.
 

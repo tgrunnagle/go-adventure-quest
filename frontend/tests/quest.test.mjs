@@ -464,7 +464,7 @@ test('an actor shows one of eight directions that it looks to, and has a frame f
             assert.equal(flip ? `${pose} flip` : pose, look, `${i * 45 + off + turn} degrees`);
         }
     });
-    ['hero', 'heroTint', 'skeleton', 'archer', 'brute', 'bruteLow', 'marauder', 'hunter', 'shieldbearer', 'warden', 'wardenLow'].forEach(kind => (
+    ['hero', 'heroTint', 'skeleton', 'archer', 'brute', 'bruteLow', 'marauder', 'hunter', 'shieldbearer', 'warden', 'wardenLow', 'osk', 'oskLow'].forEach(kind => (
         ACTOR_POSES.forEach(pose => [0, 1].forEach(step => assert.ok(FRAMES[kind + pose + step], kind + pose + step)))));
 });
 
@@ -602,6 +602,7 @@ test('AC1.2: in 16 directions the tip of a weapon that strikes is at the end of 
         [hero('ann', { wpn: 'sword' }), 'sword', 48],
         [hero('ann', { wpn: 'longsword' }), 'longsword', 60],
         [hero('ann', { wpn: 'greatsword' }), 'greatsword', 74],
+        [hero('ann', { wpn: 'mace' }), 'bellMace', 64],
         [hero('ann', { wpn: 'sword', atk: 'bash' }), 'sword', 48],
         [hero('ann', { wpn: 'longsword', atk: 'bash' }), 'longsword', 60],
         [hero('ann', { wpn: 'greatsword', atk: 'bash' }), 'greatsword', 74],
@@ -614,6 +615,7 @@ test('AC1.2: in 16 directions the tip of a weapon that strikes is at the end of 
         [enemy('bones', { kind: 'marauder' }), 'axe', 42],
         [enemy('bones', { kind: 'shieldbearer' }), 'mace', 42],
         [enemy('bones', { kind: 'warden', atk: 'sweep', rad: 26 }), 'glaive', 70],
+        [enemy('bones', { kind: 'osk', atk: 'sweep', rad: 26 }), 'bellMace', 80],
     ]) {
         // In the middle of its swing a weapon points where the actor strikes
         const sec = (swingSec[actorState.atk] ?? Constants.ACTOR_SWING_SEC) / 2;
@@ -747,8 +749,8 @@ test('AC3.1: each kind of enemy has sprites of its own, and a wind-up that its w
     const kinds = enemies.map(({ kind }) => kind);
     assert.ok(kinds.includes('marauder') && kinds.includes('hunter'));
     const seen = {};
-    // A shieldbearer has its shield too
-    const held = (kind) => (kind === 'shieldbearer' ? 2 : 1);
+    // Those that guard have a shield too
+    const held = (kind) => (['shieldbearer', 'osk'].includes(kind) ? 2 : 1);
     for (const [side, dir] of Object.entries(SIDES)) {
         for (const kind of kinds) {
             // Both frames of the walk, and standing still
@@ -795,7 +797,7 @@ test('AC1.8: a shieldbearer is drawn with its shield up exactly while it guards'
         else assert.equal(shields[0], 'shieldDown 0', what);
     }
     // No other kind has one, whatever it does
-    for (const kind of ['skeleton', 'archer', 'brute', 'marauder', 'hunter']) {
+    for (const kind of ['skeleton', 'archer', 'brute', 'marauder', 'hunter', 'warden']) {
         assert.ok(!framesOf(t, { kind, act: 'guard' }).some(frame => /^shield/.test(frame)), kind);
     }
 });
@@ -846,6 +848,59 @@ test('the name and the health of a boss that fights are at the lower edge, also 
         assert.ok(!textsOf(questWith(hero('ann'), warden(state))).includes('The Warden'), JSON.stringify(state));
     }
     assert.ok(!textsOf(questWith(hero('ann'), enemy('bull', { kind: 'brute', name: 'Brute', eng: true }))).includes('Brute'), 'no other enemy has one');
+});
+
+const osk = (state) => enemy('mother', { kind: 'osk', name: 'Mother Osk', atk: '', eng: true, h: 900, mh: 1200, st: 35, mst: 140, rad: 26, ...state });
+
+// AC2.4
+test('the name, the health and the stamina of Mother Osk are at the lower edge while she fights', () => {
+    const wideBars = (state) => {
+        const drawn = drawnBy(questWith(hero('ann', { x: 1000, y: 750 }), state));
+        return drawn.filter(({ name, args: [, , width] }) => name === 'fillRect' && width > 100)
+            .map(({ args: [x, y, width, height], fillStyle }) => ({ x, y, width, height, color: fillStyle }));
+    };
+    const texts = textsOf(questWith(hero('ann'), osk()));
+    assert.ok(texts.includes('Mother Osk') && texts.includes('900 / 1200'), `${texts}`);
+    const bars = (state) => wideBars(state).filter(({ color }) => [Constants.HEALTH_BAR_BG_COLOR, Constants.ENEMY_HEALTH_COLOR, Constants.HERO_STAMINA_COLOR].includes(color)).slice(-4);
+    const [fullHealth, health, fullStamina, stamina] = bars(osk({ st: 70 }));
+    assert.deepEqual([health.color, stamina.color], [Constants.ENEMY_HEALTH_COLOR, Constants.HERO_STAMINA_COLOR]);
+    assertNear(health.width / fullHealth.width, 0.75, 'health');
+    assertNear(stamina.width / fullStamina.width, 0.5, 'stamina');
+    assert.deepEqual([stamina.x, fullStamina.x, fullStamina.width], [health.x, health.x, fullHealth.width]);
+    assert.ok(stamina.y >= health.y + health.height, 'the stamina is below the health');
+    // Both are on the ground of the box
+    const box = wideBars(osk()).filter(({ color }) => color === Constants.HUD_BG_COLOR).at(-1);
+    assert.ok(box.y < health.y && box.y + box.height > stamina.y + stamina.height && box.y + box.height < 600, JSON.stringify(box));
+    // The Warden has no guard, and no bar of it. That of the hero is further to the left
+    assert.ok(!wideBars(warden()).some(({ x, color }) => color === Constants.HERO_STAMINA_COLOR && x >= health.x));
+    for (const state of [{ eng: false }, { dead: true, h: 0 }]) {
+        assert.ok(!textsOf(questWith(hero('ann'), osk(state))).includes('Mother Osk'), JSON.stringify(state));
+    }
+});
+
+// AC2.4
+test('Mother Osk has a pose for each attack, and her shield is up exactly while she guards', (t) => {
+    const has = (frames, pattern) => frames.some(frame => pattern.test(frame));
+    for (const [side, dir] of Object.entries(SIDES)) {
+        for (const sec of [0, 0.3, 0.79]) {
+            const [sweep, charge] = ['sweep', 'charge'].map(atk => framesOf(t, { kind: 'osk', atk, dir, sw: 'windup' }, sec));
+            const what = `${side} after ${sec} s: ${sweep} and ${charge}`;
+            assert.ok(has(sweep, /^osk(Down|Up|Side)0 /) && has(charge, /^oskLow/), what);
+            const mace = (frames) => frames.find(frame => /^bellMace/.test(frame));
+            assert.ok(mace(sweep) && mace(charge) && mace(sweep) !== mace(charge), what);
+        }
+        for (const state of [
+            { act: 'guard' }, { act: 'guard', dx: 50 }, { act: '' }, { act: 'stagger' },
+            ...['sweep', 'charge'].flatMap(atk => ['windup', 'recovery'].map(sw => ({ act: '', atk, sw }))), { act: '', atk: 'charge', sw: 'strike', dx: 450 },
+        ]) {
+            const shields = framesOf(t, { kind: 'osk', dir, atk: '', ...state }, 0.1).filter(frame => /^oskShield/.test(frame));
+            const what = `${side} in ${JSON.stringify(state)}: ${shields}`;
+            assert.equal(shields.length, 1, what);
+            if (state.act === 'guard') assert.equal(shields[0].replace('-180', '180'), `oskShield ${DEGREES[side]}`, what);
+            else assert.equal(shields[0], 'oskShieldDown 0', what);
+        }
+    }
+    assert.ok(has(framesOf(t, { kind: 'osk', atk: 'charge', sw: 'strike', dx: 450 }), /^oskLowSide0 /));
 });
 
 test('an attack sounds as its wind-up ends', () => {

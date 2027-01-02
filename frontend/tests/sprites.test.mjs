@@ -111,7 +111,7 @@ test('no colour of the ground is brighter than 90, nor the plain one that shows 
     assert.deepEqual(tooBright, []);
 });
 
-const ACTORS = ['hero', 'skeleton', 'archer', 'marauder', 'hunter', 'shieldbearer', 'brute', 'bruteLow', 'warden', 'wardenLow'];
+const ACTORS = ['hero', 'skeleton', 'archer', 'marauder', 'hunter', 'shieldbearer', 'brute', 'bruteLow', 'warden', 'wardenLow', 'osk', 'oskLow'];
 const STEPS = ACTOR_POSES.flatMap(pose => [pose + 0, pose + 1]);
 const quest = readSprites(SHEETS.quest);
 // The pixels of a frame, left to right and top to bottom
@@ -144,7 +144,7 @@ test('a quarter of each figure, weapon and effect or more is brighter than 130, 
 });
 
 test('the picture of each weapon that sweeps ends at its tip, which is drawn at the end of the reach', () => {
-    for (const name of ['sword', 'longsword', 'greatsword', 'boneClub', 'axe', 'mace', 'glaive']) {
+    for (const name of ['sword', 'longsword', 'greatsword', 'boneClub', 'axe', 'mace', 'glaive', 'bellMace']) {
         const { w } = FRAMES[name];
         assert.ok(pixelsOf(FRAMES[name]).some(([, , , alpha], i) => alpha && i % w === w - 1), name);
     }
@@ -185,10 +185,10 @@ test('in each quarter of its turn a roll looks different in each of the eight di
 
 test('figures, weapons and the fire keep their size on the screen and fill their frames', () => {
     const sizes = {
-        ...Object.fromEntries(ACTORS.map(actor => [`${actor}Down0`, actor.startsWith('warden') ? [56, 64] : actor.startsWith('brute') ? [48, 52] : [32, 36]])),
+        ...Object.fromEntries(ACTORS.map(actor => [`${actor}Down0`, /^(warden|osk)/.test(actor) ? [56, 64] : actor.startsWith('brute') ? [48, 52] : [32, 36]])),
         heroRollDown0: [28, 28],
         sword: [28, 10], boneClub: [27, 10], mace: [28, 10], longsword: [36, 10], maul: [32, 14], axe: [28, 18],
-        archerBow0: [20, 30], heroBow0: [20, 30], hunterBow0: [20, 30], bolt: [24, 10], heavyBolt: [38, 16], firebolt: [30, 14], fireball: [40, 22], icebolt: [32, 14], lightning: [46, 12], glaive: [52, 18], greatsword: [46, 14], shield: [12, 32], shieldDown: [12, 16],
+        archerBow0: [20, 30], heroBow0: [20, 30], hunterBow0: [20, 30], bolt: [24, 10], heavyBolt: [38, 16], firebolt: [30, 14], fireball: [40, 22], icebolt: [32, 14], lightning: [46, 12], glaive: [52, 18], greatsword: [46, 14], bellMace: [46, 18], oskShield: [14, 46], oskShieldDown: [18, 26], shield: [12, 32], shieldDown: [12, 16],
         guard: [16, 44], reticle: [30, 30], fireOut: [28, 32], fireLit0: [28, 32], fireLit1: [28, 32],
         maren: [32, 36], tobb: [32, 36], hangedMan: [56, 72], ilse: [32, 36], peddler: [32, 40], cart: [64, 36],
     };
@@ -201,7 +201,7 @@ test('figures, weapons and the fire keep their size on the screen and fill their
         const { w } = FRAMES[name];
         const shown = pixelsOf(FRAMES[name]).flatMap(([, , , alpha], i) => (alpha ? [[i % w, Math.floor(i / w)]] : []));
         const reach = axis => Math.max(...shown.map(at => at[axis])) - Math.min(...shown.map(at => at[axis])) + 1;
-        // A figure stands upright, but for the brute with its head down and the Warden in its charge
+        // A figure stands upright, but for the brute with its head down and a boss in its charge
         const least = ACTORS.includes(name.slice(0, -'Down0'.length)) && !name.includes('Low') ? 0.9 : 0.75;
         if (name !== 'fireOut') assert.ok(reach(1) >= height * least, `${name} is ${reach(1)} high`);
         assert.ok(reach(0) >= width * 0.5, `${name} is ${reach(0)} wide`);
@@ -514,9 +514,9 @@ test('every sprite is used: each sheet holds frames or is a backdrop, and the cl
     // Actors in every pose, with every weapon, in every part of an attack
     const clockMs = performance.now();
     const looks = [
-        ...['', 'longsword', 'bow', 'greatsword'].map(wpn => ({ objectType: 'hero', wpn })),
+        ...['', 'longsword', 'bow', 'greatsword', 'mace'].map(wpn => ({ objectType: 'hero', wpn })),
         ...['skeleton', 'archer', 'brute', 'marauder', 'hunter', 'shieldbearer'].map(kind => ({ objectType: 'enemy', kind })),
-        ...['sweep', 'charge'].map(atk => ({ objectType: 'enemy', kind: 'warden', atk })),
+        ...['warden', 'osk'].flatMap(kind => ['sweep', 'charge'].map(atk => ({ objectType: 'enemy', kind, atk }))),
     ];
     for (const look of looks) for (const dir of DIRECTIONS) for (const sw of ['', 'windup', 'strike', 'recovery']) {
         for (const ms of [0, 100, 200, 2000]) for (const dx of [0, 100]) {
@@ -527,7 +527,9 @@ test('every sprite is used: each sheet holds frames or is a backdrop, and the cl
     for (const act of ['guard', 'stagger']) for (const ms of [0, 150]) {
         draw(ctx => new (RENDERERS.get('hero'))(heroState('p', { act })).render(ctx, 300_000 + ms));
     }
-    draw(ctx => new (RENDERERS.get('enemy'))(heroState('p', { objectType: 'enemy', kind: 'shieldbearer', act: 'guard' })).render(ctx, clockMs));
+    for (const kind of ['shieldbearer', 'osk']) {
+        draw(ctx => new (RENDERERS.get('enemy'))(heroState('p', { objectType: 'enemy', kind, act: 'guard' })).render(ctx, clockMs));
+    }
     // In the middle of each frame, as at its edge a rounding error decides which one shows
     for (const dir of DIRECTIONS) for (const ms of [50, 150, 250, 350]) {
         const roller = new HeroGameObject(heroState('p'));

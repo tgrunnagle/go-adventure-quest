@@ -128,6 +128,8 @@ export class Constants {
     static HUNTER_COLOR = '#a99bca';
     static SHIELDBEARER_COLOR = '#95a8c8';
     static WARDEN_COLOR = '#d9b878';
+    static OSK_COLOR = '#9cc4b4';
+    static OSK_DRAGGED_RAD = 2.7; // from her direction to where she drags her mace as she charges
     static BOLT_COLOR = '#efe7d4'; // until its sprite loads
     static EXPLOSION_COLORS = ['#d8542e', '#f39a3c', '#ffd36b']; // from its edge to its middle
     static EXPLOSION_GROW_SEC = 0.12; // until it is as wide as it harms
@@ -188,6 +190,7 @@ export class Constants {
     static HUD_SKILL_COOLDOWN_COLOR = '#e0b04a';
     static HUD_BOSS_WIDTH_PX = 420; // of the health bar of a boss, in the lower middle and higher than that, if there is so much room
     static HUD_BOSS_MIN_WIDTH_PX = 180;
+    static HUD_BOSS_STAMINA_HEIGHT_PX = 8; // of the bar of its stamina, below that of its health
     static HUD_DEAD_FONT = '48px VT323, Arial';
     static HUD_DEAD_TEXT = 'You died';
 

@@ -256,6 +256,7 @@ func TestActiveSkills_FollowWeapon(t *testing.T) {
 		{"bash", Sword, numbers{300 * ms, 400 * ms, 34, 1.05}, 0, 4 * time.Second, 3900 * ms},
 		{"bash", Longsword, numbers{400 * ms, 600 * ms, 46, 1.05}, 0, 4 * time.Second, 3900 * ms},
 		{"bash", Greatsword, numbers{510 * ms, 790 * ms, 60, 1.3}, 0, 4 * time.Second, 3900 * ms},
+		{"bash", Mace, numbers{580 * ms, 920 * ms, 50, 1.2}, 0, 4 * time.Second, 3900 * ms},
 		{"whirl", Sword, numbers{220 * ms, 380 * ms, 40, math.Pi}, 0.5, 6 * time.Second, 5850 * ms},
 		{"whirl", Longsword, numbers{320 * ms, 580 * ms, 52, math.Pi}, 0.5, 6 * time.Second, 5850 * ms},
 		{"whirl", Greatsword, numbers{430 * ms, 770 * ms, 66, math.Pi}, 0.5, 6 * time.Second, 5850 * ms},

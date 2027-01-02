@@ -348,6 +348,46 @@ function wardenModel(step, isLow) {
     ];
 }
 
+// As large as the Warden: a drowned woman in the habit and the veil of her order, swollen and green, hung with weeds, with a
+// pale face. For her charge she bends forward
+const OSK = {
+    habit: cloth('#8fb0a4', '#4c6a64', '#263a3a'),
+    veil: cloth('#d5ded2', '#93a69b', '#51635d'),
+    weed: cloth('#9db36a', '#5f7440', '#333f26'),
+    skin: cloth('#dfe8dc', '#a9bbb0', '#62736c'),
+    brass: cloth('#d9b878', '#96733c', '#4f3b20'),
+    dark: { glow: '#10191a' },
+    eye: { glow: '#d8ff9a' },
+};
+function oskModel(step, isLow) {
+    const head = isLow ? [14, 0, 35] : [3, 0, 42];
+    const chest = isLow ? [5, 0, 27] : [0, 0, 29];
+    const onHead = (f, r, u) => [head[0] + f, r, head[2] + u];
+    const onChest = (f, r, u) => [chest[0] + f, r, chest[2] + u];
+    const swing = step ? 1 : -1;
+    return [
+        // Her feet show under the hem as she walks
+        ...[1, -1].map(side => ball('skin', [4 + side * swing * 4, side * 5, 2], [4, 2.8, 2])),
+        limb('habit', [chest[0] * 0.5, 0, 22], [-1, 0, 5], 10, 13.4, {
+            cut: ragged(2.4, 3), paint: ([f, r, u]) => (u < 12 && Math.sin(5 * Math.atan2(r, f) + swing) > 0.55 ? 'weed' : null),
+        }),
+        ball('habit', chest, [10.6, 13, 10.4]),
+        ball('brass', [chest[0] * 0.6, 0, 20], [11, 11.6, 1.5]),
+        ...arms('habit', 'skin', { step, shoulder: onChest(0, 12.4, 4), at: [chest[0] + 7, 13.6, 18], radius: 3.6, swing: 2 }),
+        // The veil, over her shoulders and down her back
+        limb('veil', onHead(-2, 0, 2), onChest(-5, 0, 1), 6.4, 10.4, { cut: (place) => place[0] > head[0] - 0.5 || ragged(chest[2] - 8, 6)(place) }),
+        ball('veil', onChest(0, 0, 9), [8.6, 11, 3.6]),
+        ball('skin', onHead(0.6, 0, 0), [5.4, 5.2, 6]),
+        ball('veil', onHead(-0.8, 0, 1.6), [6.2, 6.4, 6.8], { cut: ([f, r, u]) => f > head[0] + 1 && Math.abs(r) < 4.4 && u < head[2] + 4 }),
+        // Weeds that hang over her, and a pectoral bell
+        ...[-7, 5, 9].map((r, i) => limb('weed', onChest(5, r, 8), onChest(9 - i, r * 1.1, -4 - i), 1.5, 0.8)),
+        ball('brass', onChest(10.4, 0, -1), [1.8, 2, 2.2]),
+        ...[1, -1].map(side => ball('dark', onHead(5, side * 2.2, 0.8), [1.5, 1.5, 1.7])),
+        ball('dark', onHead(5.4, 0, -3.4), [1.1, 1.6, 1.2]),
+        ...eyes(head[0] + 6, 2.2, head[2] + 0.8, 0.9),
+    ];
+}
+
 // Who keeps the fire: in a long dress and a shawl the colour of embers, with grey hair under a scarf and a poker in her hand
 const MAREN = {
     dress: cloth('#a98a86', '#6f5358', '#3b2c33'),
@@ -549,6 +589,8 @@ const FIGURES = {
     bruteLow: { materials: BRUTE, model: (step) => bruteModel(step, true), up: 6.4, scale: 1.05 },
     warden: { materials: WARDEN, model: (step) => wardenModel(step, false), up: 6.4, scale: 1.05 },
     wardenLow: { materials: WARDEN, model: (step) => wardenModel(step, true), up: 9, scale: 1.05 },
+    osk: { materials: OSK, model: (step) => oskModel(step, false), up: 6.4, scale: 1.05 },
+    oskLow: { materials: OSK, model: (step) => oskModel(step, true), up: 9, scale: 1.05 },
 };
 
 // The pictures of a figure in a pose and a step, as { base, tint }, of the size of a frame

@@ -2,10 +2,12 @@ package quest
 
 import (
 	"encoding/json"
+	"fmt"
 	"math"
 	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"go-ws-server/pkg/engine"
@@ -683,4 +685,233 @@ func (a *Actor) heldBy(room *testRoom) int {
 		}
 	}
 	return n
+}
+
+// bossHall returns a room on a map of 60x60 cells with a boss of a kind in the middle of its hall, which is from 200 to
+// 1000 px on both axes, and the boss. Heroes start outside, in the north-west, and nothing is between them and the hall.
+func bossHall(t *testing.T, kind Kind) (*testRoom, *Actor) {
+	t.Helper()
+	rows := with(empty(60, 60), 30, 30, byte(kind.Cell))
+	gameMap, err := game_maps.NewCatalog(fstest.MapFS{
+		"test.json": {Data: []byte(`{"map_name": "Test", "layout_file": "test.txt", "view_size": {"x": 60, "y": 60},
+			"screen_size": {"x": 10, "y": 8}, "spawn_indices": [{"x": 2, "y": 2}], "hall": {"x": 10, "y": 10, "width": 40, "height": 40}}`)},
+		"test.txt": {Data: []byte(strings.Join(rows, "\n"))},
+	}).Load("test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	room := roomOn(t, engine.Options{}, gameMap)
+	return room, room.enemyOf(kind)
+}
+
+// AC2.2: what all bosses do alike, for every kind of boss that there is. TestWarden_* and TestOsk_Guard have what only one
+// does. no e2e because it needs exact times; boss.spec.js has a fight.
+func TestBosses_Shared(t *testing.T) {
+	t.Parallel()
+	const left, right = 200.0, 1000.0 // Of the hall, and the same from top to bottom
+	isEngaged := func(boss *Actor) bool { state, _ := boss.GetStateValue(StateEngaged); return state == true }
+	leaves := map[string]*Weapon{"warden": Greatsword, "osk": Mace}
+	bosses := 0
+	for _, kind := range enemyKinds {
+		if kind.Boss == nil {
+			continue
+		}
+		bosses++
+		inHall := func(t *testing.T, boss *Actor) {
+			t.Helper()
+			low, high := left+kind.RadiusPx-1e-6, right-kind.RadiusPx+1e-6
+			if boss.x < low || boss.x > high || boss.y < low || boss.y > high {
+				t.Fatalf("it is at (%v, %v), not all in its hall", boss.x, boss.y)
+			}
+		}
+
+		t.Run(kind.ID+" stays in its hall", func(t *testing.T) {
+			t.Parallel()
+			room, boss := bossHall(t, kind)
+			hero := room.join("ann")
+			hero.health = 1 << 30
+			if room.run(time.Second); isEngaged(boss) || boss.x != 610 || boss.y != 610 {
+				t.Fatal("it goes after a hero outside its hall")
+			}
+			// The hero goes around close to the edge, now just inside and now just outside
+			charges := 0
+			for i := range 6000 {
+				along := left + 50 + float64(i/10%700)
+				off := 10.0
+				if i%400 >= 300 {
+					off = -10
+				}
+				at := [4]place{{along, left + off}, {right - off, along}, {along, right - off}, {left + off, along}}[i/1500]
+				room.put(hero, at.x, at.y)
+				before := boss.swing()
+				room.run(tick)
+				inHall(t, boss)
+				if isEngaged(boss) != (off > 0) {
+					t.Fatalf("with the hero at %v it has a target: %v", at, isEngaged(boss))
+				}
+				if before != SwingStrike && boss.swing() == SwingStrike {
+					charges++
+				}
+			}
+			if charges == 0 {
+				t.Error("it never charges at the edge, so the test shows little")
+			}
+		})
+
+		t.Run(kind.ID+" chooses between its attacks", func(t *testing.T) {
+			t.Parallel()
+			room, boss := bossHall(t, kind)
+			near, far := room.join("ann"), room.join("ben")
+			near.health, far.health = 1<<30, 1<<30
+			attackOfKind := func(mechanic Mechanic) *Attack {
+				i := slices.IndexFunc(kind.Boss.Attacks, func(a Attack) bool { return a.Mechanic == mechanic })
+				return &kind.Boss.Attacks[i]
+			}
+			sweepAt := kind.RadiusPx + attackOfKind(MechanicSweep).ReachPx - strikeRoomPx
+			chargeAt := attackOfKind(MechanicCharge).StartPx
+			// next returns the attack that it does next with the heroes so far away, or "" if it does none for 5 s
+			next := func(nearPx, farPx float64) Mechanic {
+				for range 250 {
+					if boss.swing() == "" {
+						room.put(boss, 600, 600)
+						room.put(near, 600+nearPx, 600)
+						room.put(far, 600-farPx, 600)
+					}
+					before := boss.swing()
+					if room.run(tick); before == "" && boss.swing() == SwingWindup {
+						return boss.attack().Mechanic
+					}
+				}
+				return ""
+			}
+			if got := next(chargeAt+1, chargeAt+2); got != "" {
+				t.Errorf("at heroes that none reaches it begins a %s", got)
+			}
+			if got := next(sweepAt, chargeAt+2); got != MechanicSweep {
+				t.Errorf("at the end of its reach it begins %q, want a sweep", got)
+			}
+			if got := next(chargeAt, chargeAt+2); got != MechanicCharge {
+				t.Errorf("at the end of its charge it begins %q, want a charge", got)
+			}
+			var got []Mechanic
+			for range 8 {
+				got = append(got, next(sweepAt, chargeAt))
+			}
+			const s, c = MechanicSweep, MechanicCharge
+			if want := []Mechanic{s, s, s, c, s, s, s, c}; !slices.Equal(got, want) {
+				t.Errorf("with a hero for each it does %v, want %v", got, want)
+			}
+		})
+
+		t.Run(kind.ID+" pauses shorter at half its health", func(t *testing.T) {
+			t.Parallel()
+			for _, tt := range []struct {
+				health int
+				want   time.Duration
+			}{{kind.MaxHealth/2 + 1, kind.Pause}, {kind.MaxHealth / 2, kind.Boss.LowHealthPause}} {
+				room, boss := bossHall(t, kind)
+				hero := room.join("ann")
+				hero.health, boss.health = 1<<30, tt.health
+				room.put(hero, 650, 610)
+				room.untilSwing(boss, SwingRecovery)
+				room.untilSwing(boss, "")
+				room.put(boss, 610, 610)
+				from := room.clock.Now()
+				room.untilSwing(boss, SwingWindup)
+				if took := room.clock.Now().Sub(from); took != tt.want || took <= 0 {
+					t.Errorf("with %d health it pauses for %v, want %v", tt.health, took, tt.want)
+				}
+			}
+			if kind.Boss.LowHealthPause >= kind.Pause {
+				t.Errorf("it pauses for %v at half its health, no shorter than %v", kind.Boss.LowHealthPause, kind.Pause)
+			}
+		})
+
+		for name, leave := range map[string]func(room *testRoom, hero *Actor){
+			"left": func(room *testRoom, hero *Actor) { room.put(hero, 100, 610) },
+			"dead": func(_ *testRoom, hero *Actor) { hero.kind.Respawn = time.Hour; hero.die() },
+			"gone": func(room *testRoom, hero *Actor) { room.leave(hero.GetID()) },
+		} {
+			t.Run(kind.ID+" forgets a hall whose hero is "+name, func(t *testing.T) {
+				t.Parallel()
+				room, boss := bossHall(t, kind)
+				hero := room.join("ann")
+				hero.health = 1 << 30
+				room.put(hero, 300, 300)
+				room.run(3 * time.Second)
+				if !isEngaged(boss) || boss.distanceTo(610, 610) < 50 {
+					t.Fatalf("it is at (%v, %v) after 3 s", boss.x, boss.y)
+				}
+				boss.health = 700
+				if kind.Stamina.Max > 0 {
+					room.setStamina(boss, 0)
+				}
+				leave(room, hero)
+				room.run(5*time.Second - tick)
+				if isEngaged(boss) || boss.health != 700 || boss.x == 610 {
+					t.Fatalf("shortly before 5 s it is at (%v, %v) with %d health", boss.x, boss.y, boss.health)
+				}
+				room.run(2 * tick)
+				if boss.x != 610 || boss.y != 610 || boss.health != kind.MaxHealth || boss.stamina() != float64(kind.Stamina.Max) {
+					t.Errorf("after 5 s it is at (%v, %v) with %d health and %v stamina, want all of them at its place", boss.x, boss.y, boss.health, boss.stamina())
+				}
+				if state, _ := boss.GetStateValue(StateAct); state != "" && state != nil {
+					t.Errorf("at home it is in %q", state)
+				}
+			})
+		}
+
+		t.Run(kind.ID+" leaves its weapon once", func(t *testing.T) {
+			t.Parallel()
+			weapon := leaves[kind.ID]
+			if weapon == nil {
+				t.Fatal("the test does not know what it leaves")
+			}
+			room, boss := bossHall(t, kind)
+			ann := room.join("ann")
+			weapons := func() (on []place) {
+				for _, item := range room.rules.items {
+					if item.weapon == weapon && item.holder == nil {
+						on = append(on, place{item.x, item.y})
+					}
+				}
+				return on
+			}
+			room.put(ann, 560, 610)
+			if room.run(tick); len(weapons()) != 0 {
+				t.Fatal("its weapon is there before it dies")
+			}
+			x, y := boss.x, boss.y
+			room.killBy(ann, boss)
+			if got := weapons(); !slices.Equal(got, []place{{x, y}}) {
+				t.Fatalf("its weapon is at %v, want it once, where it died", got)
+			}
+			if ann.xp != kind.XP {
+				t.Errorf("its death gives %d experience, want %d", ann.xp, kind.XP)
+			}
+
+			// The world sleeps and wakes
+			zone := room.save().Zone
+			if want := fmt.Sprintf(`"bossesLeft":[%q]`, kind.ID); !strings.Contains(string(zone), want) {
+				t.Errorf("the zone is saved as %s, want %s in it", zone, want)
+			}
+			saved := room.saved
+			room, boss = bossHall(t, kind)
+			if err := room.rules.Load(zone); err != nil {
+				t.Fatal(err)
+			}
+			room.saved = saved
+			ann = room.join("ann")
+			if boss.dead || boss.health != kind.MaxHealth || len(weapons()) != 1 {
+				t.Fatalf("after the sleep it has %d health, and its weapon is at %v", boss.health, weapons())
+			}
+			room.put(ann, 560, 610)
+			if room.killBy(ann, boss); len(weapons()) != 1 || ann.xp != kind.XP {
+				t.Errorf("after its second death its weapon is at %v and ann has %d experience, want one and %d", weapons(), ann.xp, kind.XP)
+			}
+		})
+	}
+	if bosses != len(leaves) {
+		t.Errorf("%d kinds of bosses, want %d", bosses, len(leaves))
+	}
 }

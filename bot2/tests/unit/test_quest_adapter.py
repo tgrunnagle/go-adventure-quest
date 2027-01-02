@@ -171,11 +171,12 @@ class TestKinds:
 
     def test_script_only_kind_cannot_learn(self) -> None:
         """AC1.3 of issue #49 and AC1.5 of issue #67: by default everything but the
-        marauder, the hunter and the Warden learns, and a config that names one is
+        marauder, the hunter and the bosses learns, and a config that names one is
         refused."""
         assert ENEMY_KINDS["marauder"].script_only
         assert ENEMY_KINDS["hunter"].script_only
         assert ENEMY_KINDS["warden"].script_only
+        assert ENEMY_KINDS["osk"].script_only
         assert Quest().enemy_kinds == LEARNABLE
         with pytest.raises(ValueError, match="'marauder' only follows a script"):
             OrchestratorConfig(game="quest", enemy_kinds=["skeleton", "marauder"])
@@ -183,13 +184,16 @@ class TestKinds:
             OrchestratorConfig(game="quest", enemy_kinds=["hunter"])
         with pytest.raises(ValueError, match="'warden' only follows a script"):
             OrchestratorConfig(game="quest", enemy_kinds=["skeleton", "warden"])
+        with pytest.raises(ValueError, match="'osk' only follows a script"):
+            OrchestratorConfig(game="quest", enemy_kinds=["osk"])
 
     def test_attack_that_a_state_names(self) -> None:
-        """The Warden has two attacks, and any other kind has one, which no state names."""
+        """A boss has two attacks, and any other kind has one, which no state names."""
         warden, brute = ENEMY_KINDS["warden"], ENEMY_KINDS["brute"]
         assert [attack.mechanic for attack in warden.attacks] == ["sweep", "charge"]
         assert warden.attack_with("charge").damage == 40
         assert warden.attack_with("sweep").damage == 30
+        assert ENEMY_KINDS["osk"].attack_with("sweep").damage == 40
         assert brute.attack_with("") == brute.attack == brute.attacks[0]
 
     def test_shipped_config_trains_on_the_three_older_kinds(self) -> None:

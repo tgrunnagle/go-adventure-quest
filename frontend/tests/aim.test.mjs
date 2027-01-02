@@ -296,7 +296,7 @@ const pointsIn = ({ left, top, right, bottom }, inset = 0.5) => [
 
 test('AC1.2: the mouse anywhere on the figure of an enemy aims at where that is drawn, and so does a click', async (t) => {
     const { update, boxOf, point, aim, click } = await gameWithEnemies(t);
-    for (const kind of ['skeleton', 'brute', 'warden']) for (let i = 0; i < 8; i++) for (const distance of [50, 100, 200, 300]) {
+    for (const kind of ['skeleton', 'brute', 'warden', 'osk']) for (let i = 0; i < 8; i++) for (const distance of [50, 100, 200, 300]) {
         const dir = i * Math.PI / 4;
         const place = { x: HERO.x + distance * Math.cos(dir), y: HERO.y + distance * Math.sin(dir) };
         update({}, enemyState('bones', { ...place, kind }));

@@ -230,6 +230,7 @@ func TestAttributes_Numbers(t *testing.T) {
 		{realWeapons["sword"], "str", "dex", []DamageRange{{22, 28}, {23, 29}, {24, 31}, {26, 34}, {29, 36}, {35, 44}}},
 		{realWeapons["longsword"], "str", "dex", []DamageRange{{34, 56}, {36, 59}, {37, 62}, {41, 67}, {44, 73}, {53, 88}}},
 		{realWeapons["greatsword"], "str", "dex", []DamageRange{{50, 90}, {53, 95}, {55, 99}, {60, 108}, {65, 117}, {79, 141}}},
+		{realWeapons["mace"], "str", "dex", []DamageRange{{70, 100}, {74, 105}, {77, 110}, {84, 120}, {91, 130}, {110, 157}}},
 		{realWeapons["bow"], "dex", "str", []DamageRange{{12, 18}, {13, 19}, {13, 20}, {14, 22}, {16, 23}, {19, 28}}},
 	} {
 		// Each value with the least that can be drawn, and then with the most

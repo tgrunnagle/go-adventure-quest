@@ -94,6 +94,21 @@ drawWeapon('glaive', (p) => {
     [[33, 3], [32, 2], [31, 1]].forEach(([x, y]) => p.rect(x, y, 2, 2, STEEL[1]));
 });
 
+// A church bell on a pole, whose mouth is at the tip
+drawWeapon('bellMace', (p) => {
+    bars(p, 1, 28, 8, GRIP);
+    bars(p, 1, 4, 7, [BRASS[0], BRASS[0], BRASS[1], BRASS[1]]);
+    bars(p, 24, 28, 6, [STEEL[0], STEEL[1], STEEL[1], STEEL[2], STEEL[2], STEEL[3]]);
+    [3, 5, 6, 6, 6, 6, 6, 6, 6, 6, 6, 7, 7, 8, 8, 8, 8].forEach((reach, i) => {
+        const x = 28 + i;
+        p.rect(x, 9 - reach, 1, 2 * reach, BRASS[1]);
+        p.rect(x, 9 - reach, 1, Math.ceil(reach * 0.9), BRASS[0]);
+        p.rect(x, 9 - reach, 1, 2, '#f6e2ac');
+        p.rect(x, 7 + reach, 1, 2, '#4f6b58'); // verdigris
+        if (i === 4 || i === 12) p.rect(x, 11 - reach, 1, 2 * reach - 4, '#6b5228');
+    });
+});
+
 // The thigh of something large
 drawWeapon('boneClub', (p) => {
     bars(p, 1, 20, 3, OLD_BONE);
@@ -181,6 +196,28 @@ drawWeapon('shieldDown', (p) => {
     p.rect(2, 2, 8, 1, '#95a8c8');
     p.rect(5, 3, 2, 9, BRASS[0]);
     p.rect(3, 5, 6, 2, BRASS[0]);
+});
+
+// The door of a church that Mother Osk holds as a shield: seen from above, and let down at her side
+const PLANKS = ['#c3b594', '#93805f', '#5c4c38'];
+drawWeapon('oskShield', (p) => {
+    p.rect(2, 19, 4, 8, GRIP[0]);
+    for (let row = 1; row < 45; row++) {
+        const x = 5 + Math.round(3 * Math.sqrt(1 - ((row - 22.5) / 22) ** 2));
+        const isBand = [9, 10, 35, 36].includes(row);
+        [PLANKS[2], isBand ? OLD_IRON[2] : PLANKS[1], isBand ? OLD_IRON[0] : PLANKS[0], isBand ? OLD_IRON[0] : row % 11 === 0 ? PLANKS[1] : PLANKS[0]]
+            .forEach((color, i) => p.set(x + i, row, color));
+    }
+});
+drawWeapon('oskShieldDown', (p) => {
+    for (let row = 1; row < 25; row++) {
+        // Its upper end is round
+        const inset = row < 7 ? Math.round(7 - Math.sqrt(49 - (7 - row) ** 2)) : 0;
+        for (let x = 1 + inset; x < 17 - inset; x++) p.set(x, row, x % 5 === 0 ? PLANKS[2] : x % 5 === 1 ? PLANKS[0] : PLANKS[1]);
+        p.set(1 + inset, row, '#e2d8bd');
+    }
+    [[7, OLD_IRON[0]], [8, OLD_IRON[2]], [19, OLD_IRON[0]], [20, OLD_IRON[2]]].forEach(([row, color]) => p.rect(1, row, 16, 1, color));
+    p.rect(12, 13, 2, 3, BRASS[0]);
 });
 
 drawWeapon('bolt', (p) => {

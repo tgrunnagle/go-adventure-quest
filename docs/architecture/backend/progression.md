@@ -66,6 +66,7 @@ starts at 10 (`start`), and each point raises one by 1:
 | Sword | 22–28 | 23–29 | 24–31 | 26–34 | 29–36 | 35–44 |
 | Longsword | 34–56 | 36–59 | 37–62 | 41–67 | 44–73 | 53–88 |
 | Greatsword | 50–90 | 53–95 | 55–99 | 60–108 | 65–117 | 79–141 |
+| Mace | 70–100 | 74–105 | 77–110 | 84–120 | 91–130 | 110–157 |
 | Bow | 12–18 | 13–19 | 13–20 | 14–22 | 16–23 | 19–28 |
 
 | Constitution | 10 | 20 | 40 | 67 |
@@ -110,6 +111,7 @@ The passive ones are:
 | Sword | 22–28 | 24–30 | 26–32 | 27–35 | 29–37 | 31–39 |
 | Longsword | 34–56 | 37–60 | 39–65 | 42–69 | 45–74 | 48–78 |
 | Greatsword | 50–90 | 54–97 | 58–104 | 62–112 | 66–119 | 70–126 |
+| Mace | 70–100 | 76–108 | 81–116 | 87–124 | 92–132 | 98–140 |
 | Bow | 12–18 | 13–19 | 14–21 | 15–22 | 16–24 | 17–25 |
 | Stamina for a blow of 20, with Bulwark | 30 | 28.2 | 26.4 | 24.6 | 22.8 | 21 |
 
@@ -149,10 +151,10 @@ with the weapons of one attack set, and [Challenge](#challenge) and the [spells]
   more than that of [its attack set](items.md#weapons-and-attack-sets) is added (`Attack.follow()`). That is the wind-up, the recovery, the reach or the range, and the half arc, up to half a turn. Neither the
   cost nor the cooldown follows, and Challenge and the spells are the same with any weapon.
 
-| Wind-up, recovery, reach at 10 Strength | Sword | Longsword | Greatsword |
-|---|---|---|---|
-| Bash | 300 ms, 400 ms, 34 px | 400 ms, 600 ms, 46 px | 510 ms, 790 ms, 60 px, and 1.3 rad to each side |
-| Whirl | 220 ms, 380 ms, 40 px | 320 ms, 580 ms, 52 px | 430 ms, 770 ms, 66 px |
+| Wind-up, recovery, reach at 10 Strength | Sword | Longsword | Greatsword | Mace |
+|---|---|---|---|---|
+| Bash | 300 ms, 400 ms, 34 px | 400 ms, 600 ms, 46 px | 510 ms, 790 ms, 60 px, and 1.3 rad to each side | 580 ms, 920 ms, 50 px, and 1.2 rad |
+| Whirl | 220 ms, 380 ms, 40 px | 320 ms, 580 ms, 52 px | 430 ms, 770 ms, 66 px | 500 ms, 900 ms, 56 px |
 
 - **Each point on the attribute of the tree** makes the cooldown 0.5% shorter and the use 0.25% cheaper (`activePerPoint`). It
   also gives Whirl 0.5 px of reach, and the bolts of the two skills of the bow 2 px of range (`perPoint`), and to the spells 1% of damage.
@@ -182,12 +184,12 @@ It happens once, at the end of the wind-up and after all blows of that tick (`ru
 staggers by then is not healed and taunts nobody, and the stamina and the cooldown are spent. The heal goes up to full health at most.
 
 **Who is taunted** (`isTauntedBy()`): each living enemy in reach, without a wall between, that would not lose the hero at once: the
-hero is within 520 px (`LeashPx`) of the home of the enemy. For the Warden the hero must be in its [hall](boss.md#the-hall) instead. Each gives an event [`actor_taunted`](quest.md#state-keys-and-events).
+hero is within 520 px (`LeashPx`) of the home of the enemy. For a boss the hero must be in its [hall](boss.md#the-hall) instead. Each gives an event [`actor_taunted`](quest.md#state-keys-and-events).
 
 **What it does** (`taunt()`): the hero becomes the target of the enemy, as if the enemy had seen it just now.
 
 - An attack that the enemy has begun goes on as it is. One that waits is dropped.
-- For 6 s (`isTaunted()`) the enemy does not follow [inputs](enemy-control.md#a-taunt), only its script, and the Warden [fights nobody else](boss.md#the-script).
+- For 6 s (`isTaunted()`) the enemy does not follow [inputs](enemy-control.md#a-taunt), only its script, and a boss [fights nobody else](boss.md#the-script).
 - It loses the hero for the same reasons as any other target, and then does what it does without one. A script changes its target as always, such
   as when another hero hits an enemy that has lost its own. The taunt of another hero replaces the one before.
 
@@ -240,9 +242,9 @@ They cost nothing, and work anywhere, in a fight, in any move and for a dead her
 
 ## Who gets it
 
-| Skeleton | Archer | Brute | Marauder | Hunter | Shieldbearer | Warden |
-|---|---|---|---|---|---|---|
-| 50 | 40 | 100 | 40 | 50 | 60 | 500 |
+| Skeleton | Archer | Brute | Marauder | Hunter | Shieldbearer | Warden | Mother Osk |
+|---|---|---|---|---|---|---|---|
+| 50 | 40 | 100 | 40 | 50 | 60 | 500 | 800 |
 
 When an enemy dies, `bury()` gives each hero of its [zone](zones.md) all of this, once, and does not share it out:
 

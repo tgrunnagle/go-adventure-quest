@@ -86,6 +86,9 @@ func checkSlowWalk(t *testing.T, kind Kind) {
 		room.learn(hero, "icebolt", 1)
 		room.learn(hero, "chill", tt.chill)
 		enemy := room.enemy(0)
+		if kind.Boss != nil {
+			enemy.kind.Guard = Guard{} // It sees the hero from anywhere. Under a guard see checkSlowGuard
+		}
 		room.settle(enemy, 1200, 600)
 		room.put(hero, 850, 600) // Out of its sight, so that it has no guard up
 		room.castAt(hero, enemy, "icebolt")

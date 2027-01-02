@@ -132,8 +132,11 @@ func checkGate(t *testing.T, gate string, open func(room *testRoom, hero *Actor)
 			t.Parallel()
 			for _, isOpen := range []bool{false, true} {
 				rows := gateRows()
-				// Far from everything, in the order of the kinds
+				// Far from everything, in the order of the kinds. Of the bosses only the one whose gate it may be
 				for i, kind := range enemyKinds {
+					if kind.Boss != nil && kind.ID != Warden.ID {
+						continue
+					}
 					rows = with(rows, 39, 1+3*i, kind.Cell)
 				}
 				room := gateRoom(t, engine.Options{}, rows, gate)

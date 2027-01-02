@@ -52,6 +52,10 @@ export const WEAPONS = new Map([
         name: 'Greatsword', damage: { min: 50, max: 90 }, attackSet: 'melee', sprite: 'greatsword',
         sweep: { reachPx: 60, halfArcRad: 1.3 }, pose: sweepPose('greatsword'), sound: 'swing',
     }],
+    ['mace', {
+        name: 'Mace', damage: { min: 70, max: 100 }, attackSet: 'melee', sprite: 'bellMace',
+        sweep: { reachPx: 50, halfArcRad: 1.2 }, pose: sweepPose('bellMace'), sound: 'swing',
+    }],
 ]);
 
 // How the attack of each active skill looks and sounds, by its ID: swingSec for weaponAngle(), drawSec until the bow

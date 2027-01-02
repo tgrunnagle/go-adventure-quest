@@ -97,25 +97,25 @@ A blocked or parried bolt ends. A blocked charge goes on past the hero, which it
 
 ## The guard of an enemy
 
-A **shieldbearer** guards with the code of a hero's guard: the same arc of 1.2 rad to each side and 1.5 stamina per damage, the
-same break and events. Its numbers are its `guard` and `stamina` in `kinds.json`:
+A **shieldbearer** and the boss **[Mother Osk](boss.md)** guard with the code of a hero's guard: the same arc of 1.2 rad to each side and 1.5 stamina per damage, the
+same break and events. Their numbers are their `guard` and `stamina` in `kinds.json`:
 
-| Number | Value |
-|---|---|
-| Speed under the guard | 80 px/s, its full speed |
-| Full stamina | 100 |
-| Comes back | 25 per second, from 800 ms after it last blocked, also under the guard |
-| Stagger at a guard break | 1500 ms, in which its stamina comes back at once |
+| Number | Shieldbearer | Mother Osk |
+|---|---|---|
+| Speed under the guard | 80 px/s, its full speed | 50 px/s, of 70 |
+| Full stamina | 100 | 140 |
+| Comes back | 25 per second, from 800 ms after it last blocked, also under the guard | the same |
+| Stagger at a guard break | 1500 ms, in which its stamina comes back at once | 2000 ms |
 
 - **When it is up.** From the tick in which it became [engaged](enemies.md#controlled-enemies) on, or the next one if a blow did that, whenever it is not in an
   attack or a stagger (`wantsGuard()`). So it is down from the wind-up to the end of the recovery, on its way home and when
   it is dead. No input raises or lowers it.
-- **The pause.** The guard has its time between two attacks: `pauseMs` of the kind, 1500 ms from the end of an attack,
+- **The pause.** The guard has its time between two attacks: `pauseMs` of the kind, for a shieldbearer 1500 ms from the end of an attack,
   however it ended, or from when the enemy became engaged, to the next wind-up (`Actor.pause()`, `noteEngaged()`). It holds for a controlled
-  enemy too, and a press of the attack in it waits as [any other](#one-thing-at-a-time). Of the other kinds only a [boss](boss.md#numbers) has a pause.
+  enemy too, and a press of the attack in it waits as [any other](#one-thing-at-a-time). Of the other kinds only the [bosses](boss.md#numbers) have a pause, with a guard or without one.
 - It never parries: `parseKinds()` refuses the numbers of a parry in its entry.
 
-For blows of a hero with every [attribute](progression.md#attributes) at 10 and no skills, each of which [draws](items.md#weapons-and-attack-sets) the middle of its range:
+For blows of a hero with every [attribute](progression.md#attributes) at 10 and no skills, each of which [draws](items.md#weapons-and-attack-sets) the middle of its range, on a shieldbearer:
 
 | Blow from the front | Costs | A full guard holds | The next one finds | and takes |
 |---|---|---|---|---|
@@ -126,6 +126,8 @@ A sword draws 22–28, so a full guard holds 2 blows, and a third one only if al
 
 Three blows of a sword take 940 ms, so they fit in one pause, and cost the hero 45 stamina. A blow in its back, or in the
 1300 ms of its attack, does full damage. A [parry](#the-parry) of its blow staggers it.
+
+The guard of Mother Osk holds 3 blows of a sword in the middle of its range, 6 of a bow and 1 of a [greatsword or a mace](items.md#weapons-and-attack-sets), and the next one breaks it.
 
 ## The parry
 
