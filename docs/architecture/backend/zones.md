@@ -79,7 +79,7 @@ among them. `Room.ZoneMaps()` gives the rules the maps of the other zones, by wh
 From one fire it can travel to any other that it has touched, in its own zone and in another one ([travel.go](../../../backend/pkg/quest/travel.go)).
 `{"type": "travel", "target": <ID of a checkpoint>}` asks for it, which an enemy cannot. The next tick does it or drops it (`beginTravel()`):
 
-- **Only** a living hero can that is within 36 px (`CheckpointTouchPx`) of a fire, and not of the one that it names. It must not be in an attack, a roll or a
+- **From where:** a hero can travel only if it is alive and within 36 px (`CheckpointTouchPx`) of a fire, and not within 36 px of the one that it names. It must not be in an attack, a roll or a
   stagger, and no enemy of the zone may have it as its target. The state key `hunted` of a hero says whether one has.
 - **The fire becomes its checkpoint**, and it arrives there at a free place, as after a death, but with all that it
   keeps in a [passage](#passages). What it does at that moment ends in the same way.

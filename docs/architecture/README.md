@@ -306,7 +306,7 @@ Each term links to the section that defines it.
 - **Player token**: what the server gives a player of a room, and no proof of an account
   ([login](backend/login.md#login)).
 - **Username**: the name that a player joins with, with login that of its account. Without login it stands for one hero in one
-  world, which keeps its items, checkpoint, experience, attributes and skills when its player leaves ([usernames](backend/rooms.md#usernames)).
+  world, which keeps its items, checkpoint, fires, experience, attributes and skills when its player leaves ([usernames](backend/rooms.md#usernames)).
 - **Bot player**: a player that joined with `isBot: true` ([bot players](backend/bot-api.md#bot-players)).
 - **Training room**: a room created with training options, which may run faster than real time
   ([training mode](backend/training-step.md#training-mode)).

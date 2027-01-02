@@ -102,7 +102,7 @@ frontend/
 │   │   ├── GameMenu.css
 │   │   ├── InventoryWindow.js      # The window with the weapons of the player's hero
 │   │   ├── HeroWindow.js           # The window with the level, the attributes and the skill trees of the player's hero
-│   │   ├── HeroWindows.css         # The style of both windows
+│   │   ├── HeroWindows.css         # The style of the inventory, hero, talk and travel windows
 │   │   ├── TalkWindow.js           # The window with what an NPC says, and the choices
 │   │   ├── TalkWindow.test.js
 │   │   ├── TalkWindow.css
