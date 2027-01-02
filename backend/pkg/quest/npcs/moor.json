@@ -257,5 +257,39 @@
         ]
       }
     ]
+  },
+  {
+    "id": "doll",
+    "name": "A Rag Doll",
+    "look": "ragDoll",
+    "cell": {"x": 41, "y": 87},
+    "starts": [
+      {"line": "again", "if": [{"fact": "pell-moor"}]},
+      {"line": "look"}
+    ],
+    "lines": [
+      {
+        "id": "look",
+        "text": "A rag doll sits in the dry, under the long stone, with her arms crossed. Somebody has sewn them that way.",
+        "choices": [
+          {"text": "Found you.", "to": "found", "note": "pell-moor", "reward": {"xp": 20}},
+          {"text": "Leave it alone."}
+        ]
+      },
+      {
+        "id": "found",
+        "text": "Stitched into her hem is: THIS IS PELL'S. IF YOU FOUND HER COME TO LASTLIGHT AND SAY SO. She looks as if you took your time.",
+        "choices": [
+          {"text": "Put it back."}
+        ]
+      },
+      {
+        "id": "again",
+        "text": "The doll sits where she sat, with her arms crossed. You have been forgiven, a little.",
+        "choices": [
+          {"text": "Leave it there."}
+        ]
+      }
+    ]
   }
 ]

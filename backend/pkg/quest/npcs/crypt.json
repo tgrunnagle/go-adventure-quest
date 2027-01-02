@@ -104,5 +104,82 @@
         ]
       }
     ]
+  },
+  {
+    "id": "whistle",
+    "name": "A Tin Whistle",
+    "look": "tinWhistle",
+    "cell": {"x": 1, "y": 2},
+    "starts": [
+      {"line": "again", "if": [{"fact": "pell-crypt"}]},
+      {"line": "look"}
+    ],
+    "lines": [
+      {
+        "id": "look",
+        "text": "A tin whistle leans on a stone in the corner, with a red ribbon around it. The dust around it is as thick as a blanket, and has no steps in it.",
+        "choices": [
+          {"text": "Found you.", "to": "found", "note": "pell-crypt", "reward": {"xp": 20}},
+          {"text": "Leave it alone."}
+        ]
+      },
+      {
+        "id": "found",
+        "text": "On a scrap under the ribbon is: THIS IS PELL'S. IF YOU FOUND IT COME TO LASTLIGHT AND SAY SO. Below that, smaller: it is dark here.",
+        "choices": [
+          {"text": "Put it back."}
+        ]
+      },
+      {
+        "id": "again",
+        "text": "The whistle is back on its stone. Nobody has played it. In here, that is probably for the best.",
+        "choices": [
+          {"text": "Leave it there."}
+        ]
+      }
+    ]
+  },
+  {
+    "id": "inscription",
+    "name": "A Worn Inscription",
+    "look": "inscription",
+    "cell": {"x": 58, "y": 87},
+    "starts": [
+      {"line": "again", "if": [{"fact": "name-read"}]},
+      {"line": "look"}
+    ],
+    "lines": [
+      {
+        "id": "look",
+        "text": "Letters are cut into a slab at the foot of the wall, so low that only somebody on their knees would read them. Dust fills most of them.",
+        "choices": [
+          {"text": "Wipe off the dust.", "to": "name", "note": "name-read"},
+          {"text": "Leave it alone."}
+        ]
+      },
+      {
+        "id": "name",
+        "text": "I CUT A STONE FOR EVERYBODY ELSE. IF NOBODY IS LEFT TO CUT MINE: ANSELM ROOK, MASON.",
+        "choices": [
+          {"text": "Look at the mark below it.", "to": "mark"},
+          {"text": "Remember the name."}
+        ]
+      },
+      {
+        "id": "mark",
+        "text": "A bird in three strokes. It was the mark of his work. Whoever digs the graves of the Vale would know it from the back of every headstone.",
+        "choices": [
+          {"text": "Remember the name."}
+        ]
+      },
+      {
+        "id": "again",
+        "text": "ANSELM ROOK, MASON. It is easier to read, now that you know what it says.",
+        "choices": [
+          {"text": "Look at the mark below it.", "to": "mark"},
+          {"text": "Leave it alone."}
+        ]
+      }
+    ]
   }
 ]

@@ -495,8 +495,11 @@ func TestParseNPCs(t *testing.T) {
 	}
 }
 
+// The looks of what is no somebody, but something to look at.
+var thingLooks = []string{"cart", "woodenHorse", "ragDoll", "tinWhistle", "inscription"}
+
 // AC1.6: every NPC of the game stands where a hero can walk up to it, unseen by any enemy at home, and has enough to
-// say. no e2e because it checks every place.
+// say. AC1.3 of #126: what a story leads to is well off the ways through its map. no e2e because it checks every place.
 func TestShippedNPCs(t *testing.T) {
 	t.Parallel()
 	shipped, err := readNPCs(npcFiles, maps)
@@ -531,7 +534,7 @@ func TestShippedNPCs(t *testing.T) {
 					}
 				}
 			}
-			if entry.Look == "cart" {
+			if slices.Contains(thingLooks, entry.Look) {
 				continue // Nobody who talks
 			}
 			start := slices.IndexFunc(entry.Lines, func(line lineEntry) bool { return line.ID == entry.Starts[0].Line })
@@ -541,10 +544,138 @@ func TestShippedNPCs(t *testing.T) {
 		}
 	}
 	if want := (map[game_maps.MapType][]string{
-		MapVale:  {"Maren", "Tobb", "Ilse", "Pell", "Dace"},
-		MapMoor:  {"The Hanged Man", "The Peddler with No Cart", "A Broken Cart"},
-		MapCrypt: {"Sir Aldous"},
+		MapVale:  {"Maren", "Tobb", "Ilse", "Pell", "Dace", "A Wooden Horse"},
+		MapMoor:  {"The Hanged Man", "The Peddler with No Cart", "A Broken Cart", "A Rag Doll"},
+		MapCrypt: {"Sir Aldous", "A Tin Whistle", "A Worn Inscription"},
 	}); !reflect.DeepEqual(names, want) {
 		t.Errorf("the game has the NPCs %v, want %v", names, want)
 	}
+}
+
+// AC1.3 of #126: the things of the two stories of Lastlight are at least 200 px off the shortest ways between the passages
+// and fires of their map, in the Crypt with its gate closed and open. no e2e because it is about files of the build.
+func TestShippedNPCs_ThingsOffTheWay(t *testing.T) {
+	t.Parallel()
+	const leastPx = 200.0
+	for mapType, looks := range map[game_maps.MapType][]string{
+		MapVale: {"woodenHorse"}, MapMoor: {"ragDoll"}, MapCrypt: {"tinWhistle", "inscription"},
+	} {
+		t.Run(string(mapType), func(t *testing.T) {
+			t.Parallel()
+			room := shippedRoom(t, engine.Options{}, mapType)
+			var things []*NPC
+			for _, npc := range room.rules.npcs {
+				if slices.Contains(looks, npc.entry.Look) {
+					things = append(things, npc)
+				}
+			}
+			if len(things) != len(looks) {
+				t.Fatalf("the map has %d things of %v", len(things), looks)
+			}
+			for _, isOpen := range []bool{false, true} {
+				room.rules.setGates(func(*Gate) bool { return isOpen })
+				ways := shortestWays(t, room)
+				for _, npc := range things {
+					for _, way := range ways {
+						for i := range len(way) - 1 {
+							if off := offLine(place{npc.x, npc.y}, way[i], way[i+1]); off < leastPx {
+								t.Errorf("with open gates %v, %s is %.0f px off the way from %v to %v, want at least %v", isOpen, npc.entry.Name, off, way[0], way[len(way)-1], leastPx)
+							}
+						}
+					}
+				}
+			}
+		})
+	}
+}
+
+// offLine returns how far a place is from the line between two others.
+func offLine(at, from, to place) float64 {
+	wayX, wayY := to.x-from.x, to.y-from.y
+	share := ((at.x-from.x)*wayX + (at.y-from.y)*wayY) / (wayX*wayX + wayY*wayY)
+	share = max(0, min(1, share))
+	return math.Hypot(at.x-from.x-share*wayX, at.y-from.y-share*wayY)
+}
+
+// shortestWays returns the shortest way of a hero between any two of the passages and fires of a map, each as the places
+// where it turns. A shortest way goes straight from corner to corner, so it is enough to look at the places beside those.
+func shortestWays(t *testing.T, room *testRoom) [][]place {
+	t.Helper()
+	var ends []place
+	for _, passage := range room.gameMap.GetPassages() {
+		ends = append(ends, place{passage.Center.X, passage.Center.Y})
+	}
+	for _, fire := range room.rules.checkpoints {
+		ends = append(ends, place{fire.x, fire.y})
+	}
+	const cellPx, besidePx = constants.BlockSizeUnitPixels, 0.5
+	turns := slices.Clone(ends)
+	sizeX, sizeY := room.gameMap.GetSize()
+	for y := cellPx; y < float64(sizeY); y += cellPx {
+		for x := cellPx; x < float64(sizeX); x += cellPx {
+			// The one wall around the point of the lattice, if there is just one, has its corner there
+			var walls []place
+			for _, side := range []place{{-1, -1}, {1, -1}, {-1, 1}, {1, 1}} {
+				if room.rules.solids.Overlaps(x+side.x*cellPx/2, y+side.y*cellPx/2, 1) {
+					walls = append(walls, side)
+				}
+			}
+			if len(walls) != 1 {
+				continue
+			}
+			offPx := Hero.RadiusPx + besidePx
+			if at := (place{x - walls[0].x*offPx, y - walls[0].y*offPx}); !room.rules.solids.Overlaps(at.x, at.y, Hero.RadiusPx) {
+				turns = append(turns, at)
+			}
+		}
+	}
+	lengths := make([][]float64, len(turns))
+	for i, from := range turns {
+		lengths[i] = make([]float64, len(turns))
+		for j, to := range turns[:i] {
+			lengths[i][j] = math.Inf(1)
+			if _, _, isFree := room.rules.travel(from.x, from.y, Hero.RadiusPx, to.x-from.x, to.y-from.y); isFree {
+				lengths[i][j] = math.Hypot(to.x-from.x, to.y-from.y)
+			}
+			lengths[j][i] = lengths[i][j]
+		}
+	}
+
+	var ways [][]place
+	for first := range ends {
+		// Dijkstra: the nearest place that is not settled yet is settled next
+		px, from, isSettled := make([]float64, len(turns)), make([]int, len(turns)), make([]bool, len(turns))
+		for i := range px {
+			px[i] = math.Inf(1)
+		}
+		px[first] = 0
+		for {
+			nearest := -1
+			for i := range px {
+				if !isSettled[i] && !math.IsInf(px[i], 1) && (nearest < 0 || px[i] < px[nearest]) {
+					nearest = i
+				}
+			}
+			if nearest < 0 {
+				break
+			}
+			isSettled[nearest] = true
+			for i, length := range lengths[nearest] {
+				if px[nearest]+length < px[i] {
+					px[i], from[i] = px[nearest]+length, nearest
+				}
+			}
+		}
+		for last := range first {
+			if !isSettled[last] {
+				t.Fatalf("there is no way from %v to %v", ends[first], ends[last])
+			}
+			way := []place{ends[last]}
+			for i := last; i != first; i = from[i] {
+				way = append(way, turns[from[i]])
+			}
+			ways = append(ways, way)
+		}
+	}
+	return ways
 }

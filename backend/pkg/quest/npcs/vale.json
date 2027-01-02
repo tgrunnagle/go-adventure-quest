@@ -114,6 +114,8 @@
     "look": "tobb",
     "cell": {"x": 13, "y": 5},
     "starts": [
+      {"line": "named", "if": [{"fact": "name-told"}]},
+      {"line": "dusty", "if": [{"fact": "name-read"}]},
       {"line": "hello"}
     ],
     "lines": [
@@ -123,6 +125,7 @@
         "choices": [
           {"text": "Who is it for?", "to": "aldous"},
           {"text": "You dig the graves here?", "to": "trade"},
+          {"text": "Whose is the stone without a name?", "to": "stone"},
           {"text": "I'll mind it. Goodbye."}
         ]
       },
@@ -182,6 +185,57 @@
         "choices": [
           {"text": "Who is the hole for?", "to": "aldous"},
           {"text": "How long have you done this?", "to": "trade"},
+          {"text": "Whose is the stone without a name?", "to": "stone", "if": [{"notFact": "name-told"}]},
+          {"text": "Goodbye, Tobb."}
+        ]
+      },
+      {
+        "id": "stone",
+        "text": "That's the one I can't place. Good stone, well cut, and not a letter on it. Somebody's owed it, and I don't know who. I don't like to owe.",
+        "choices": [
+          {"text": "Where could the name be?", "to": "where", "if": [{"notFact": "name-read"}]},
+          {"text": "I read a name in the Crypt: Anselm Rook.", "to": "told", "if": [{"fact": "name-read"}, {"notFact": "name-told"}], "note": "name-told", "reward": {"xp": 150}},
+          {"text": "Something else.", "to": "again"}
+        ]
+      },
+      {
+        "id": "where",
+        "text": "Maren's mother used to say that the man who cut these stones went down into the Crypt with his chisel. I'd look in the south of it, in the hall where the old longsword lies. He hated a draught.",
+        "choices": [
+          {"text": "Something else.", "to": "again"},
+          {"text": "I'll look for it."}
+        ]
+      },
+      {
+        "id": "dusty",
+        "text": "There's dust on your knees. Nobody gets that from fighting. You've been reading something.",
+        "choices": [
+          {"text": "I read a name in the Crypt: Anselm Rook.", "to": "told", "note": "name-told", "reward": {"xp": 150}},
+          {"text": "Whose is the stone without a name?", "to": "stone"},
+          {"text": "Something else.", "to": "again"}
+        ]
+      },
+      {
+        "id": "told",
+        "text": "Anselm. He cut every stone I've got. Forty years I've looked at his work, and I never asked who would do his. I'll cut it tonight. I'm no mason, but he won't complain.",
+        "choices": [
+          {"text": "He might, these days.", "to": "complain"},
+          {"text": "Goodbye, Tobb."}
+        ]
+      },
+      {
+        "id": "complain",
+        "text": "Then he can get up and put it right himself. It's the one good thing about this job, lately.",
+        "choices": [
+          {"text": "Goodbye, Tobb."}
+        ]
+      },
+      {
+        "id": "named",
+        "text": "Anselm's stone is up. The R is crooked. He hasn't come to say so, which means that he's resting, or that he's being kind.",
+        "choices": [
+          {"text": "Who is the hole for?", "to": "aldous"},
+          {"text": "Something else.", "to": "again"},
           {"text": "Goodbye, Tobb."}
         ]
       }
@@ -326,6 +380,14 @@
     "look": "pell",
     "cell": {"x": 4, "y": 4},
     "starts": [
+      {"line": "done", "if": [{"fact": "pell-done"}]},
+      {"line": "all", "if": [{"fact": "pell-vale"}, {"fact": "pell-moor"}, {"fact": "pell-crypt"}]},
+      {"line": "horse-doll", "if": [{"fact": "pell-vale"}, {"fact": "pell-moor"}]},
+      {"line": "horse-whistle", "if": [{"fact": "pell-vale"}, {"fact": "pell-crypt"}]},
+      {"line": "doll-whistle", "if": [{"fact": "pell-moor"}, {"fact": "pell-crypt"}]},
+      {"line": "horse", "if": [{"fact": "pell-vale"}]},
+      {"line": "doll", "if": [{"fact": "pell-moor"}]},
+      {"line": "whistle", "if": [{"fact": "pell-crypt"}]},
       {"line": "returned", "if": [{"fact": "pell-met"}]},
       {"line": "hello"}
     ],
@@ -334,6 +396,7 @@
         "id": "hello",
         "text": "You found me! That was quick. I have been hiding in this corner since breakfast, and nobody looked.",
         "choices": [
+          {"text": "Do you want to play a game?", "to": "game", "note": "pell-met"},
           {"text": "Who are you?", "to": "who", "note": "pell-met"},
           {"text": "Who are you hiding from?", "to": "hiding", "note": "pell-met"},
           {"text": "I wasn't looking for you.", "note": "pell-met"}
@@ -343,6 +406,7 @@
         "id": "returned",
         "text": "You again! I wasn't hiding this time. I was only standing behind things.",
         "choices": [
+          {"text": "Tell me about your game.", "to": "game"},
           {"text": "I have a question.", "to": "else"},
           {"text": "Carry on."}
         ]
@@ -409,9 +473,131 @@
         "id": "else",
         "text": "All right. But talk quietly. I might still be hiding.",
         "choices": [
+          {"text": "Tell me about your game.", "to": "game", "if": [{"notFact": "pell-done"}]},
           {"text": "How long have you been nine?", "to": "nine"},
           {"text": "What is this place?", "to": "town"},
           {"text": "I have to go."}
+        ]
+      },
+      {
+        "id": "game",
+        "text": "Hide and seek, but the big kind. Before it all got so dangerous I hid three things: one in the Vale, one on the Moor and one in the Crypt. Find them all and you win. Nobody has.",
+        "choices": [
+          {"text": "Where is the one in the Vale?", "to": "riddle-vale", "if": [{"notFact": "pell-vale"}]},
+          {"text": "Where is the one on the Moor?", "to": "riddle-moor", "if": [{"notFact": "pell-moor"}]},
+          {"text": "Where is the one in the Crypt?", "to": "riddle-crypt", "if": [{"notFact": "pell-crypt"}]},
+          {"text": "I'll start looking."}
+        ]
+      },
+      {
+        "id": "riddle-vale",
+        "text": "My horse left by the east gate. He ran along the top of the Vale, with the edge of the world on his left, until the rocks made him a stable with no back door.",
+        "choices": [
+          {"text": "And the others?", "to": "game"},
+          {"text": "I'll find him."}
+        ]
+      },
+      {
+        "id": "riddle-moor",
+        "text": "My doll has a roof and no house. She went as far south on the Moor as south goes, and crept under a long stone to wait for the rain to stop.",
+        "choices": [
+          {"text": "And the others?", "to": "game"},
+          {"text": "I'll find her."}
+        ]
+      },
+      {
+        "id": "riddle-crypt",
+        "text": "My whistle lies in the last corner of the Crypt, as far north and west as you can go, behind a shelf of stone. I wasn't scared down there. I only left quickly.",
+        "choices": [
+          {"text": "And the others?", "to": "game"},
+          {"text": "I'll find it."}
+        ]
+      },
+      {
+        "id": "horse",
+        "text": "You found my horse! Was he looking at the wall? He's very good, he never peeks. That's one. There are two more, on the Moor and in the Crypt.",
+        "choices": [
+          {"text": "Tell me about the others.", "to": "game"},
+          {"text": "I have a question.", "to": "else"},
+          {"text": "I'll keep looking."}
+        ]
+      },
+      {
+        "id": "doll",
+        "text": "You found my doll! Was she cross? She's always cross when it rains. That's one. There are two more, in the Vale and in the Crypt.",
+        "choices": [
+          {"text": "Tell me about the others.", "to": "game"},
+          {"text": "I have a question.", "to": "else"},
+          {"text": "I'll keep looking."}
+        ]
+      },
+      {
+        "id": "whistle",
+        "text": "You found my whistle! All the way down there? I only went because nobody had locked the door yet. That's one. There are two more, in the Vale and on the Moor.",
+        "choices": [
+          {"text": "Tell me about the others.", "to": "game"},
+          {"text": "I have a question.", "to": "else"},
+          {"text": "I'll keep looking."}
+        ]
+      },
+      {
+        "id": "horse-doll",
+        "text": "The horse and the doll! You're better at this than Dace, and he had a sword. Now only the whistle is left, down in the Crypt.",
+        "choices": [
+          {"text": "Tell me about the whistle.", "to": "riddle-crypt"},
+          {"text": "I have a question.", "to": "else"},
+          {"text": "I'll keep looking."}
+        ]
+      },
+      {
+        "id": "horse-whistle",
+        "text": "The horse and the whistle! You went all the way down there, and you missed my doll. She's on the Moor, and she'll be unbearable about it.",
+        "choices": [
+          {"text": "Tell me about the doll.", "to": "riddle-moor"},
+          {"text": "I have a question.", "to": "else"},
+          {"text": "I'll keep looking."}
+        ]
+      },
+      {
+        "id": "doll-whistle",
+        "text": "The doll and the whistle! Those are the hard ones. The horse is right here in the Vale. I shouldn't laugh.",
+        "choices": [
+          {"text": "Tell me about the horse.", "to": "riddle-vale"},
+          {"text": "I have a question.", "to": "else"},
+          {"text": "I'll keep looking."}
+        ]
+      },
+      {
+        "id": "all",
+        "text": "The horse, and the doll, and the whistle. That's all of them. People always say that they'll look, and then they go and save something instead. You really looked.",
+        "choices": [
+          {"text": "They were well hidden.", "to": "won", "note": "pell-done", "reward": {"xp": 150}},
+          {"text": "So did I win?", "to": "won", "note": "pell-done", "reward": {"xp": 150}}
+        ]
+      },
+      {
+        "id": "won",
+        "text": "You won. And I'm found, I suppose. I thought that I would mind. But it's nice, when somebody goes all that way and then comes back to tell you.",
+        "choices": [
+          {"text": "Shall we play again?", "to": "again"},
+          {"text": "Well played, Pell."}
+        ]
+      },
+      {
+        "id": "done",
+        "text": "There you are! I'm not hiding. I'm only standing here, like a person. You can stand here too, if you like.",
+        "choices": [
+          {"text": "Shall we play again?", "to": "again"},
+          {"text": "I have a question.", "to": "else"},
+          {"text": "Maybe for a moment."}
+        ]
+      },
+      {
+        "id": "again",
+        "text": "Soon. I have to think of better places first. I have plenty of time. I used to say that as if it was a good thing.",
+        "choices": [
+          {"text": "I have a question.", "to": "else"},
+          {"text": "I'll be ready."}
         ]
       }
     ]
@@ -521,6 +707,40 @@
         "choices": [
           {"text": "What else?", "to": "tips"},
           {"text": "Thank you, Dace."}
+        ]
+      }
+    ]
+  },
+  {
+    "id": "horse",
+    "name": "A Wooden Horse",
+    "look": "woodenHorse",
+    "cell": {"x": 52, "y": 1},
+    "starts": [
+      {"line": "again", "if": [{"fact": "pell-vale"}]},
+      {"line": "look"}
+    ],
+    "lines": [
+      {
+        "id": "look",
+        "text": "A small wooden horse stands here with its nose to the rock, like somebody who counts to a hundred. One of its ears has been chewed.",
+        "choices": [
+          {"text": "Found you.", "to": "found", "note": "pell-vale", "reward": {"xp": 20}},
+          {"text": "Leave it alone."}
+        ]
+      },
+      {
+        "id": "found",
+        "text": "Scratched into its belly is: THIS IS PELL'S. IF YOU FOUND HIM COME TO LASTLIGHT AND SAY SO.",
+        "choices": [
+          {"text": "Put it back."}
+        ]
+      },
+      {
+        "id": "again",
+        "text": "The horse still has its nose to the rock. It has been found, and doesn't seem to mind.",
+        "choices": [
+          {"text": "Leave it there."}
         ]
       }
     ]
