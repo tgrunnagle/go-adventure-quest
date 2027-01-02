@@ -1,5 +1,5 @@
 import { Constants } from './Constants.js';
-import { MELEE_SWEEP, weaponOf } from './Weapons.js';
+import { weaponOf } from './Weapons.js';
 
 // How experience gives levels, and levels attributes and skills: the numbers of backend/pkg/quest/progression.json, which a test compares
 export const LAST_LEVEL = 20;
@@ -165,22 +165,6 @@ export function novaReachOf(id) {
 export function slotsOf(hero) {
     const ids = (hero.bar ?? '').split(',');
     return Array.from({ length: SLOT_COUNT }, (_, i) => ids[i] || null);
-}
-
-// The sweep of an active skill of a hero, as that of a weapon in Weapons.js and with what the weapon in hand has more than
-// its attack set, as on the server (Attack.follow()), or null for a shot, a spell, which
-// no weapon strikes, or a skill that the client does not know
-export function sweepOfSkill(hero, id) {
-    const known = ACTIVE_SKILLS.find(({ skill }) => skill === id);
-    if (known?.active.attack.mechanic !== 'sweep' || known.active.mana) return null;
-    const { attribute, active: { attack: { reachPx, halfArcRad }, perPoint } } = known;
-    const points = parsePoints(hero.attrs).get(attribute) ?? 0;
-    const sweep = weaponOf(hero.wpn).sweep ?? MELEE_SWEEP;
-    return {
-        reachPx: reachPx + sweep.reachPx - MELEE_SWEEP.reachPx + points * (perPoint?.reachPx ?? 0),
-        // To each side it goes half a turn at most
-        halfArcRad: Math.min(Math.PI, halfArcRad + sweep.halfArcRad - MELEE_SWEEP.halfArcRad),
-    };
 }
 
 // Numbers by the IDs of what they are of, from a text of the server: points or ranks such as 'str:2,con:1', or the ends

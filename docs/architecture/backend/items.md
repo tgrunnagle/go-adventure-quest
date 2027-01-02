@@ -53,7 +53,8 @@ attack set without `primary`, a least damage under 1 or a most under the least, 
 means something else, and a weapon without one that no boss leaves. The error names the entry.
 
 **A new weapon** with a known attack set needs an entry, with a `primary` if it is faster, slower, longer or wider, its cell in a layout, a look in
-[Weapons.js](../../../frontend/public/Weapons.js) and a sprite, but no rule. bot2 has a [copy of the
+[Weapons.js](../../../frontend/public/Weapons.js) and pictures [in the hands of a hero and on the ground](../frontend/figures.md#add-a-weapon), but no rule. Those in the hands have to be
+drawn anew when its reach or arc changes. bot2 has a [copy of the
 file](../bot/quest-training.md), which has to change with it.
 
 ## Items

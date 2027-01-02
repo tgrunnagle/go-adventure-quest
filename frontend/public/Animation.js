@@ -2,6 +2,8 @@
 // wind-up, the strike or the recovery of an attack, and the move or the crouch of a roll. Each stretch takes as long as its
 // part, which the server says (state keys `endMs` and `partMs`) or for the own hero the prediction. Draws nothing
 
+import { SWEEP_SHARE } from './Clips.js';
+
 // The parts of an attack in the state `sw`: SwingWindup, in which a weapon is raised or drawn, SwingStrike, which only a charge
 // has, and SwingRecovery on the server
 export const WINDUP = 'windup';
@@ -14,11 +16,9 @@ export const RECOVER = 'recover';
 // The length of a part for which neither the server nor the prediction has given one: about that of the server
 const DEFAULT_PART_MS = { [WINDUP]: 400, [RECOVERY]: 500, [ROLL]: 400, [RECOVER]: 250 };
 
-// A blade crosses its arc in the first SWEEP_SHARE of the recovery, and the rest of that brings it back
-const SWEEP_SHARE = 0.3;
 // A bow is fully drawn after so much of the wind-up
 const DRAWN_SHARE = 0.8;
-// How far an actor goes on the ground in one cycle of its walk, and how many frames that has: one for each step
+// How far an actor goes on the ground in one cycle of its walk, and how many frames that has for an enemy: one for each step
 export const WALK_CYCLE_PX = 56;
 const WALK_FRAMES = 2;
 // How long each of these frames shows in the strike of a charge, which has no length: a loop that ends with the state
@@ -39,7 +39,7 @@ export const sweepAt = (progress) => ({
 export const isFullyDrawn = (progress) => progress >= DRAWN_SHARE;
 
 // The frame of a number of frames that shows at a progress, each for as long as the others
-export const frameAt = (progress, count) => Math.min(count - 1, Math.floor(progress * count));
+const frameAt = (progress, count) => Math.min(count - 1, Math.floor(progress * count));
 
 // What one actor shows of its clips
 export class Animation {
@@ -100,8 +100,18 @@ export class Animation {
 
     // The frame of the legs: in a charge by the time, and else by the way, which is the first one for an actor that stands
     get step() {
-        if (this.part === STRIKE) return Math.floor((this.atMs - this.sinceMs) / CHARGE_STEP_MS) % WALK_FRAMES;
+        if (this.part === STRIKE) return this.loopFrame(WALK_FRAMES, CHARGE_STEP_MS);
+        return this.walkFrame(WALK_FRAMES);
+    }
+
+    // The frame of a walk of so many frames, by the way
+    walkFrame(count) {
         const share = this.wayPx / WALK_CYCLE_PX;
-        return frameAt(share - Math.floor(share), WALK_FRAMES);
+        return frameAt(share - Math.floor(share), count);
+    }
+
+    // The frame of a loop of so many frames that goes by the time, since what shows began
+    loopFrame(count, frameMs) {
+        return Math.floor((this.atMs - this.sinceMs) / frameMs) % count;
     }
 }

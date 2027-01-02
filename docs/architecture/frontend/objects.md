@@ -90,16 +90,18 @@ show for `CHARGE_STEP_MS` (160 ms) each, at any speed.
 |---|---|
 | Wind-up | A weapon that sweeps goes up, fast at first (`raisedShare()`). A bow is fully drawn from 80% on (`isFullyDrawn()`). What a spell makes in front of its caster grows |
 | Recovery | The blade crosses its arc in the first 30%, and comes back to rest in the others (`sweepAt()`). The rings of a taunt and of a nova fade |
-| Roll | The ball turns once (`frameAt()`), and then the crouch lasts for `recover` |
+| Roll | The ball turns once, and then the crouch lasts for `recover` |
 
-**A walk** goes by the way and not by time (`walk()`): the two frames of a step show for 28 px each, so one cycle is 56 px on the ground (`WALK_CYCLE_PX`) at any speed.
+Those are the angles of the flat weapons of enemies. A hero shows a frame of a [clip in poses](figures.md#clips) for the same progress (`HeroGameObject.pictureAt()`).
+
+**A walk** goes by the way and not by time (`walk()`): the two frames of a step of an enemy show for 28 px each and the eight of a hero (`walkFrame()`) for 7 px, so one cycle is 56 px on the ground (`WALK_CYCLE_PX`) at any speed.
 It runs backwards for an actor that walks more than 90° away from where it looks, and begins anew after a stand.
 
 ## Individual Game Objects
 
 | Class | File | Purpose |
 |-------|------|---------|
-| **HeroGameObject**, **EnemyGameObject** | [ActorGameObject.js](../../../frontend/public/game_objects/ActorGameObject.js) | An actor of [the quest](../backend/quest.md), a figure that stands on its place, looks to one of eight sides and walks in two frames (see How an actor turns and [Clips](#clips-animationjs) below), with its weapon and a health bar. The weapon of a hero is the one of its `wpn` (see Weapons of heroes below). A sword, a club, an axe or a mace goes back in the wind-up (`sw`), crosses the arc once the blow falls, and comes back (`weaponAngle()` in Weapons.js). See Lengths and arcs below. It flashes when it is hit. A faint oval shadow on the ground shows its [footprint](../README.md#glossary), also in a roll (`renderGround()`). A dead one is not drawn, and has no shadow. While it attacks, rolls or is staggered it does not turn. The player's own is drawn in the pose that the page [predicts](prediction.md) (`shown`), others in that of `serverState`. A hero is tinted by its player's colour (`playerColor()` in PlayerColor.js, a hue from the player's ID) and has its name above; `drawHud()` shows its player its level with a bar for the way to the next, its health, its stamina and its mana as bars, its kills, the name of its weapon and "You died" at the bottom left. The kinds of enemies are below. |
+| **HeroGameObject**, **EnemyGameObject** | [ActorGameObject.js](../../../frontend/public/game_objects/ActorGameObject.js) | An actor of [the quest](../backend/quest.md), a figure that stands on its place, looks to one of eight sides and walks (see How an actor turns and [Clips](#clips-animationjs)), with its weapon and a health bar. A hero is drawn in [poses](figures.md). The weapon of a hero is the one of its `wpn` (see Weapons of heroes below). The club, the axe or the mace of an enemy goes back in the wind-up (`sw`), crosses the arc once the blow falls, and comes back (`weaponAngle()` in Weapons.js). See Lengths and arcs below. It flashes when it is hit. A faint oval shadow on the ground shows its [footprint](../README.md#glossary), also in a roll (`renderGround()`). A dead one is not drawn, and has no shadow. While it attacks, rolls or is staggered it does not turn. The player's own is drawn in the pose that the page [predicts](prediction.md) (`shown`), others in that of `serverState`. A hero is tinted by its player's colour (`playerColor()` in PlayerColor.js, a hue from the player's ID) and has its name above; `drawHud()` shows its player its level with a bar for the way to the next, its health, its stamina and its mana as bars, its kills, the name of its weapon and "You died" at the bottom left. The kinds of enemies are below. |
 | **BoltGameObject** | [BoltGameObject.js](../../../frontend/public/game_objects/BoltGameObject.js) | A bolt, in order with the actors and walls, as high over the ground as its `z` says, or `BODY_HEIGHT_PX` (18) without one, turned to its `dir` on the screen with its tip at the front of the circle that hits. It is as large as its `rad` says and as long as the projection shows its way (`projectedLength()`), and so is its shadow on the ground, straight below it. That of Heavy Shot, with a larger `rad`, has a larger picture (`heavyBolt`), and that of a spell, by its `atk`, one of fire, ice or lightning (`SPELL_LOOKS`). A plain circle until the quest sheet loads. |
 | **ItemGameObject** | [ItemGameObject.js](../../../frontend/public/game_objects/ItemGameObject.js) | An [item](../backend/items.md) that floats a little over the ground, over its shadow. One that a hero holds (`own`) is not drawn. `GameStateManager` calls `drawPrompt()` of the one that the player would pick up (`itemInReach()` in Inventory.js), which writes its name and the key below it: E, or Y while the player aims with a controller. |
 | **CheckpointGameObject** | [CheckpointGameObject.js](../../../frontend/public/game_objects/CheckpointGameObject.js) | A fire. It burns for the player whose hero comes back there (`cp`), and is out for others. `drawPrompt()` writes [the prompt](travel-window.md#the-prompt). |
@@ -109,10 +111,11 @@ It runs backwards for an actor that walks more than 90° away from where it look
 | **BlockGameObject** | [BlockGameObject.js](../../../frontend/public/game_objects/BlockGameObject.js) | Static polygon from a points array. Draws nothing by itself: `BlockLayer` draws its shadow, and `Walls` the wall. No animations. |
 
 **How an actor turns.** `facingOf()` gives which of the eight `FACINGS`, each 45° of the ground around, is the nearest to the actor's
-`dir`: a [pose](rendering.md#sprites-spritesjs), mirrored or not. East is down to the right on the screen. The actor
+`dir`: for an enemy a [picture](rendering.md#sprites-spritesjs), mirrored or not, and for a hero one of the 8 directions of a clip. East is down to the right on the screen. The actor
 keeps the one it shows until its direction is 5° past the middle to the next (`FACING_HOLD_RAD`), so that its picture does not flicker
-while the aim trembles there. Its weapon points along the exact direction, and is behind the body while the actor looks away from
-the viewer, in the three directions whose pose begins with `Up`.
+while the aim trembles there. The weapon of an enemy points along the exact direction, and is behind the body while the enemy looks away from
+the viewer, in the three directions whose pose begins with `Up`. That of a hero is in its hands, [partly behind it](figures.md#layers), and the clips of a strike, a shot and Bash
+have 16 directions and show the nearest one at once.
 
 **Texts in the world**, the name over a hero and those at items and passages, are light with a dark outline
 (`drawOutlinedText()` in GameObject.js, `WORLD_TEXT_*`), so that they can be read over the ground, walls and fires.
@@ -136,13 +139,13 @@ it fights (`eng`), `drawBossBar()` shows its name, its health in numbers and a b
 (at most `HUD_BOSS_WIDTH_PX`, 420), also when it is off the screen. `drawOverlay()` calls it for every object that has one. The server
 sends the boss to each hero in its hall, wherever it is there.
 
-**Rolls.** While `act` is `roll`, a hero is a ball without a weapon that turns once in four frames, in the direction where it goes (`heroRollDown0` to `heroRollDown3` and so on). In `recover` it crouches, as
-the first frame shows it. The rules are in [Stamina, the dodge roll and the guard](../backend/defence.md).
+**Rolls.** While `act` is `roll`, a hero is a ball without a weapon that turns once in eight frames, in the direction where it goes (the clip `roll`). In `recover` it crouches
+(`crouch`). The rules are in [Stamina, the dodge roll and the guard](../backend/defence.md).
 
 **The shield** of a shieldbearer is in front of it (the frame `shield`), turned to where it looks, exactly while `act` is
 `guard`, and at its side (`shieldDown`) otherwise, so also in an attack and a stagger (`EnemyGameObject.drawWeapon()`).
 
-**Guard and stagger.** While `act` is `guard`, a hero holds its weapon across, behind an arc (the frame `guard`), and
+**Guard and stagger.** While `act` is `guard`, a hero holds its weapon across (the clip `guard`), behind an arc (the frame `guard`), and
 its own player still turns it at once. While `act` is `stagger`, two frames of stars (`stars0`, `stars1`, each for
 `ACTOR_STAGGER_FRAME_MS`, 150 ms) circle over the head of a hero or an enemy (`drawStars()`).
 
@@ -166,22 +169,22 @@ shade jump; after a rejoin it takes the one of then, and the shade is never more
 
 **Weapons of heroes.** `WEAPONS` in [Weapons.js](../../../frontend/public/Weapons.js) has what the client
 knows of each weapon by its ID: the name, range of damage and attack set that the page shows, its sprite on the
-ground, the reach and arc of its sweep or the range of its bolts, its frame and angle in the hands in each part of an attack, and the sound of its attack. A unit test
+ground, the reach and arc of its sweep or the range of its bolts, its [layer](figures.md#layers) in the hands of a hero, the clips in which that stands, walks and strikes with it, and the sound of its attack. A unit test
 compares the first three, the sweep and the range with the server's `items.json`. An unknown weapon looks like a sword and is called
 by its ID.
 
-**Active skills.** While `atk` names a skill, `SKILL_LOOKS` in Weapons.js changes the pose of the weapon in hand, and says which sound the blow has:
+**Active skills.** While `atk` names a skill, `SKILL_LOOKS` in Weapons.js gives the [clip](figures.md#clips) of a skill, and the sound of its blow. Without one, or if there are no pictures of the weapon in it, the hero shows the strike of its weapon:
 
 | Skill | Look |
 |---|---|
-| `bash` | As a strike, but more slowly, as its times are longer |
-| `whirl` | The blade goes all the way round |
+| `bash` | A blow with both hands from over the head, over the arc of the weapon in hand |
+| `whirl` | The hero turns once with its blade |
 | `heavy` | As a strike, but more slowly. Its bolt is larger |
-| `volley` | The bow is drawn as for a strike, but tilted. Three bolts leave it |
-| `challenge` | The weapon, of either kind, is raised high (`raisedTo`) |
-| `firebolt`, `fireball` | The weapon, of either kind, is behind the hero (`raisedTo`), and a flame (`cast`) grows in front of it in the wind-up (`drawCast()`) |
-| `icebolt`, `lightning`, `chain` | As those, with a shard of ice or a zigzag of lightning in place of the flame. In `chain` the weapon is raised |
-| `nova` | The weapon, of either kind, is raised far back, and a [ring of ice](effects.md#ice-and-lightning-novaeffectsjs-chaineffectsjs) shows the reach. The blade strikes nobody, so it keeps its length (`sweepOfSkill()` is null for a spell) |
+| `volley` | As a strike. Three bolts leave the bow |
+| `challenge` | The weapon, of either kind, is raised high (`raise`) |
+| `firebolt`, `fireball` | The hero holds its weapon, of either kind, up before it and points it ahead (the clip `cast`), and a flame (the frame that `cast` names) grows in front of it in the wind-up (`drawCast()`) |
+| `icebolt`, `lightning`, `chain` | As those, with a shard of ice or a zigzag of lightning in place of the flame. In `chain` the weapon is raised (`raise`) |
+| `nova` | The weapon, of either kind, is raised high (`raise`), and a [ring of ice](effects.md#ice-and-lightning-novaeffectsjs-chaineffectsjs) shows the reach. The blade strikes nobody |
 
 **A taunt.** While a hero uses [Challenge](../backend/progression.md#challenge), a ring on the ground shows how far it reaches (`HeroGameObject.renderGround()`,
 `tauntRadiusOf()`): faint in the wind-up, then bright, and it fades within the recovery. Each enemy that an event
@@ -192,16 +195,16 @@ by its ID.
 that stands, and no other page shows it. A lock that changes in a hit-pause has the held picture drawn anew.
 
 **A slow enemy** (`slow` is not 0, see [Slows](../backend/spells.md#slows)) is bluish: its figure is drawn once more over itself, all in `ACTOR_SLOW_COLOR` and half
-opaque (`isSlow`, and `isFlat` of `Sprites.draw()`). Its weapon keeps its colours.
+opaque (`isSlow`, and `fill` of `Sprites.draw()`). Its weapon keeps its colours.
 
-**Lengths and arcs of weapons.** A weapon, and the gap between it and the middle of its actor, are as long as the projection shows
+**Lengths and arcs of weapons.** A blade that crosses has its tip at the end of its reach, the radius of the actor and `reachPx`, and crosses exactly the arc in which it hits. That
+of a hero is [rendered so](figures.md#clips). In Whirl it is as long as in a strike, also if Strength makes that reach farther. A weapon of an enemy, and the gap between it and the middle of its actor, are as long as the projection shows
 that way on the ground (`projectedLength()` in [Camera.js](../../../frontend/public/Camera.js)), and as thick in every direction (`ActorGameObject.drawWeapon()`).
 One that sweeps has a `sweep` with `reachPx` and `halfArcRad`, in its entry of `WEAPONS` or that of its enemy in `ENEMY_LOOKS`:
-its sprite is stretched so that its tip is at the end of the reach, the radius of the actor and `reachPx`, so a greatsword is drawn longer than a sword, and the blade
-crosses exactly the arc in which it hits. The frame of such a weapon in `Sprites.js` has to end at its tip. The numbers repeat the
-server's `items.json` and `kinds.json`, which a unit test compares. For Bash and Whirl they come from the copy of
-`progression.json`, with what the weapon in hand has more than `MELEE_SWEEP`, the sweep of its attack set (`sweepOfSkill()` in Progression.js). So the blade of a Whirl gets longer with Strength. Bows and the maul
-do not hit, and have the length of their sprite on the ground. What a guard holds across, the guard and a shield cover
+the sprite of an enemy's is stretched so that its tip is there. The frame of such a weapon in `Sprites.js` has to end at its tip. The numbers repeat the
+server's `items.json` and `kinds.json`, which a unit test compares. The blade of a hero in Bash and Whirl has the reach of its weapon in `WEAPONS` too, and in Bash its half arc,
+whatever `progression.json` says about the skill. The test fails if the server's Bash goes farther or wider than the picture. Bows and the maul
+do not hit, and have the length of their sprite on the ground. The arc of a guard and a shield cover
 an angle and have no reach, so they are as large in every direction.
 
 A new kind of enemy needs an entry in `ENEMY_LOOKS`, with the reach and the arc of its sweep if it has one, a model in `FIGURES` (`scripts/figures.js`) and a row of frames in `Sprites.js`.

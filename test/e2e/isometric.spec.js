@@ -1,6 +1,6 @@
 import { expect, heldObjects, heroOf, startTwoPlayerGame, test } from './game.js';
 import {
-  aimAtEnemy, aimBy, BOW, drawnPlayers, enemyOf, holdKeys, letGo, onPage, runAlong, SKELETON, STRIKE_FROM_PX, strikeInReach, walkTo, walkToPlace, weaponOf,
+  aimAtEnemy, aimBy, BOW, drawnPlayers, enemyOf, holdKeys, letGo, noteFigures, notedFigures, onPage, runAlong, SKELETON, STRIKE_FROM_PX, strikeInReach, walkTo, walkToPlace, weaponOf,
 } from './quest.js';
 
 // Test of #90: the game is seen from an angle, with walls that stand up. This is its main path. The unit tests of the page
@@ -52,7 +52,7 @@ test('AC1.1, AC2.1, AC2.2 and AC3.1: a hero walks, hides behind a wall and strik
   await runAlong(alice, 'Alice', [{ x: 150, y: 300 }]);
   for (const page of [alice, bob]) {
     await expect.poll(() => wallsBefore(page, 'Alice')).toEqual([0.35]);
-    await expect.poll(() => drawnPlayers(page)).toEqual(['Alice', 'Bob']);
+    await expect.poll(() => drawnPlayers(page, 40 * (1 - 0.35))).toEqual(['Alice', 'Bob']);
   }
 
   // The mouse points at the body of the skeleton on her page, and Bob sees it hurt
@@ -65,30 +65,15 @@ test('AC1.1, AC2.1, AC2.2 and AC3.1: a hero walks, hides behind a wall and strik
   }, { intervals: [100], timeout: 15_000 }).toBeLessThan(mh);
 });
 
-// Notes in the page, each frame from now on, how long the sword of a hero is drawn while its blow falls, with the direction
-// on the ground in which it strikes, and whether the sword points to a side of the screen
-const noteBlades = (page, name) => page.evaluate((name) => {
-  window.blades = [];
-  const { gameObjects } = window.gameInstance.gameStateManager;
-  const heroes = Object.getPrototypeOf(Object.values(gameObjects).find(({ serverState }) => serverState.name === name));
-  const { drawWeapon } = heroes;
-  heroes.drawWeapon = function (ctx, ...args) {
-    const { sw, dir } = this.shown;
-    if (this.serverState.name === name && sw === 'recovery') {
-      ctx.drawImage = (...image) => {
-        const { a, b } = ctx.getTransform();
-        window.blades.push({ dir, length: Math.hypot(a, b) * image[7], isLevel: Math.abs(a) > 0.97 * Math.hypot(a, b) });
-        CanvasRenderingContext2D.prototype.drawImage.apply(ctx, image);
-      };
-    }
-    drawWeapon.call(this, ctx, ...args);
-    delete ctx.drawImage;
-  };
-}, name);
-
-// What it has noted of the strikes within 20 degrees of a direction on the ground
-const bladesAlong = async (page, way) => (await page.evaluate(() => window.blades))
-  .filter(({ dir }) => Math.cos(dir - way) > Math.cos(Math.PI / 9));
+// The frame of a strike in which the blade is in the middle of its arc
+const MIDDLE_FRAME = 5;
+// How far the sword goes from the middle of the hero on the screen in the middle of each strike within 20 degrees of a
+// direction on the ground that the page has drawn since noteFigures()
+const bladesAlong = async (page, way) => (await notedFigures(page, 'Alice'))
+  .filter(({ dir }) => Math.cos(dir - way) > Math.cos(Math.PI / 9))
+  .map(({ layers }) => layers.filter(({ layer, clip, frame }) => layer === 'sword' && clip === 'strike' && frame === MIDDLE_FRAME).map(({ far }) => far))
+  .filter(lengths => lengths.length > 0)
+  .map(lengths => Math.max(...lengths));
 
 // On the ground, what is straight up on the screen and what is to the right
 const [UP, RIGHT] = [-3 * Math.PI / 4, -Math.PI / 4];
@@ -99,15 +84,15 @@ test('AC1.1 of the weapons: a hero hurts a skeleton straight above it, with a sw
   test.setTimeout(60_000);
   const { alice, bob } = await startTwoPlayerGame(newPlayerPage);
   const pages = [alice, bob];
-  for (const page of pages) await noteBlades(page, 'Alice');
+  for (const page of pages) await noteFigures(page, 'Alice');
   // On a busy machine not every strike has a frame in which the sword points to the side
   await expect.poll(async () => {
     await aimBy(alice, 'Alice', 60, -60);
     await alice.mouse.down();
     await alice.mouse.up();
-    return Promise.all(pages.map(async page => (await bladesAlong(page, RIGHT)).some(({ isLevel }) => isLevel)));
+    return Promise.all(pages.map(async page => (await bladesAlong(page, RIGHT)).length > 0));
   }, { intervals: [800] }).toEqual([true, true]);
-  const longest = await Promise.all(pages.map(async page => Math.max(...(await bladesAlong(page, RIGHT)).map(({ length }) => length))));
+  const longest = await Promise.all(pages.map(async page => Math.max(...await bladesAlong(page, RIGHT))));
 
   // The skeleton follows her out of the gate to the north. Then she runs straight down the screen, so that it comes after
   // her from straight above
@@ -129,7 +114,7 @@ test('AC1.1 of the weapons: a hero hurts a skeleton straight above it, with a sw
     await strikeInReach(alice, 'Alice', SKELETON);
     const isHurt = (await enemyOf(bob, SKELETON)).h < mh;
     // At its shortest it points straight up
-    const shares = await Promise.all(pages.map(async (page, i) => Math.min(...(await bladesAlong(page, UP)).map(({ length }) => length)) / longest[i]));
+    const shares = await Promise.all(pages.map(async (page, i) => Math.min(...await bladesAlong(page, UP)) / longest[i]));
     return [isHurt, ...shares.map(share => share > 0.45 && share < 0.65)];
   }, { intervals: [100], timeout: 25_000 }).toEqual([true, true, true]);
 });

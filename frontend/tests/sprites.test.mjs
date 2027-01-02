@@ -2,16 +2,20 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { beforeEach, test } from 'node:test';
 
+import { ACTOR_FRAMES } from '../public/ActorFrames.js';
 import { BlockLayer } from '../public/BlockLayer.js';
 import { project } from '../public/Camera.js';
+import { CLIPS, frameCount } from '../public/Clips.js';
 import { Constants } from '../public/Constants.js';
 import { GameStateManager } from '../public/GameStateManager.js';
 import { playerColor } from '../public/PlayerColor.js';
 import { DEFAULT_THEME, ROOM_THEMES } from '../public/RoomThemes.js';
-import { ACTOR_POSES, backdropSheet, FRAMES, ROLL_FRAMES, SHEETS, sprites, TILE_ROW_HEIGHT, TILE_SHEET_WIDTH } from '../public/Sprites.js';
+import { ACTOR_POSES, backdropSheet, FRAMES, SHEETS, sprites, TILE_ROW_HEIGHT, TILE_SHEET_WIDTH } from '../public/Sprites.js';
 import { gridCells, Walls } from '../public/Walls.js';
+import { WEAPONS } from '../public/Weapons.js';
 import { BlockGameObject } from '../public/game_objects/BlockGameObject.js';
 import { RENDERERS } from '../public/game_objects/registry.js';
+import actorArt from '../scripts/hero.js';
 import roomTiles from '../scripts/room-tiles.js';
 import { boltState, heroState, shownAt } from './fake-browser.mjs';
 import { brightness, readSprites, rgbOf } from './png.mjs';
@@ -111,7 +115,7 @@ test('no colour of the ground is brighter than 90, nor the plain one that shows 
     assert.deepEqual(tooBright, []);
 });
 
-const ACTORS = ['hero', 'skeleton', 'archer', 'marauder', 'hunter', 'shieldbearer', 'brute', 'bruteLow', 'warden', 'wardenLow'];
+const ACTORS = ['skeleton', 'archer', 'marauder', 'hunter', 'shieldbearer', 'brute', 'bruteLow', 'warden', 'wardenLow'];
 const STEPS = ACTOR_POSES.flatMap(pose => [pose + 0, pose + 1]);
 const quest = readSprites(SHEETS.quest);
 // The pixels of a frame, left to right and top to bottom
@@ -121,30 +125,138 @@ const mirroredPixelsOf = (frame) => {
     return pixels.map((_, i) => pixels[i - i % frame.w + frame.w - 1 - i % frame.w]);
 };
 
-test('a quarter of each figure, weapon and effect or more is brighter than 130, for a hero in every colour', () => {
+test('a quarter of each figure, weapon and effect or more is brighter than 130', () => {
     // The part of what is not clear that is bright
     const brightShare = (pixels) => {
         const shown = pixels.filter(([, , , alpha]) => alpha);
         return shown.filter(pixel => brightness(pixel) >= 130).length / shown.length;
     };
-    const names = Object.keys(FRAMES).filter(name => FRAMES[name].sheet === 'quest' && !/^(hero|heroTint)(Roll)?(Down|Side|Up)/.test(name));
+    const names = Object.keys(FRAMES).filter(name => FRAMES[name].sheet === 'quest');
     // A fire that is out is no more than a mark on the ground
     const shares = Object.fromEntries(names.filter(name => name !== 'fireOut').map(name => [name, brightShare(pixelsOf(FRAMES[name]))]));
-    const poses = Object.keys(FRAMES).filter(name => name.startsWith('heroTint')).map(name => name.slice('heroTint'.length));
-    assert.equal(poses.length, 10 + 20, 'the steps and the rolls');
-    for (const pose of poses) {
-        const [body, tint] = ['hero', 'heroTint'].map(name => pixelsOf(FRAMES[name + pose]));
-        for (let hue = 0; hue < 360; hue += 5) {
-            const color = rgbOf(`hsl(${hue}, ${Constants.PLAYER_COLOR_SATURATION_PCT}%, ${Constants.PLAYER_COLOR_LIGHTNESS_PCT}%)`);
-            const shown = body.map((pixel, i) => (tint[i][3] ? [...color.map((part, j) => part * tint[i][j] / 255), 255] : pixel));
-            shares[`hero${pose} of hue ${hue}`] = brightShare(shown);
-        }
-    }
     assert.deepEqual(Object.entries(shares).filter(([, share]) => !(share >= 0.25)), []);
 });
 
-test('the picture of each weapon that sweeps ends at its tip, which is drawn at the end of the reach', () => {
-    for (const name of ['sword', 'longsword', 'greatsword', 'boneClub', 'axe', 'mace', 'glaive']) {
+// Every frame of every clip: where it is in the sheet of a layer, by part and clip and in the order of the numbers
+const actorFramesOf = (layer) => Object.entries(ACTOR_FRAMES[layer]).flatMap(([part, clips]) => Object.entries(clips).flatMap(([clip, numbers]) => (
+    Array.from({ length: numbers.length / 6 }, (_, index) => {
+        const [x, y, w, h, left, top] = numbers.slice(6 * index, 6 * index + 6);
+        const count = frameCount(CLIPS[clip]);
+        return { part, clip, direction: Math.floor(index / count), frame: index % count, x, y, w, h, left, top };
+    }))));
+const actorSheets = Object.fromEntries(Object.keys(ACTOR_FRAMES).map(layer => [layer, readSprites(SHEETS[layer])]));
+const actorPixelsOf = (layer, { x, y, w, h }, down = 0) => {
+    const { at } = actorSheets[layer];
+    return Array.from({ length: w * h }, (_, i) => at(x + i % w, y + down + Math.floor(i / w)));
+};
+
+test('AC1.2: every clip of a hero has all its frames in every direction, no two directions of a frame look the same, and a quarter of each or more is brighter than 130 in every colour', () => {
+    const half = actorSheets.hero.height / 2;
+    const frames = actorFramesOf('hero');
+    assert.deepEqual(Object.keys(ACTOR_FRAMES.hero.body), Object.keys(CLIPS));
+    for (const [clip, { directions }] of Object.entries(CLIPS)) {
+        assert.equal(frames.filter(frame => frame.clip === clip).length, directions * frameCount(CLIPS[clip]), clip);
+    }
+    const colors = Array.from({ length: 72 }, (_, i) => (
+        rgbOf(`hsl(${5 * i}, ${Constants.PLAYER_COLOR_SATURATION_PCT}%, ${Constants.PLAYER_COLOR_LIGHTNESS_PCT}%)`)));
+    const seen = new Map();
+    const tooDark = [];
+    for (const frame of frames) {
+        const name = `${frame.clip} ${frame.direction} ${frame.frame}`;
+        const [base, tint] = [0, half].map(down => actorPixelsOf('hero', frame, down));
+        const picture = `${frame.clip} ${frame.frame} ${frame.w} ${frame.left} ${frame.top} ${base.join()} ${tint.join()}`;
+        assert.ok(frame.w && frame.h, `${name} is empty`);
+        assert.ok(!seen.has(picture), `${name} looks as ${seen.get(picture)}`);
+        seen.set(picture, name);
+        // No pixel is of both, and what has the colour is grey, so that it is as bright as its grey share of the colour
+        const greys = tint.filter(([, , , alpha]) => alpha).map(([r, g, b]) => {
+            assert.ok(r === g && g === b, name);
+            return r / 255;
+        });
+        const plain = base.filter(([, , , alpha]) => alpha);
+        assert.ok(greys.length && !base.some((pixel, i) => pixel[3] && tint[i][3]), name);
+        const bright = plain.filter(pixel => brightness(pixel) >= 130).length;
+        for (const color of colors) {
+            const share = (bright + greys.filter(grey => grey * brightness(color) >= 130).length) / (plain.length + greys.length);
+            if (share < 0.25) tooDark.push(`${name} in ${color}: ${share}`);
+        }
+    }
+    assert.deepEqual(tooDark, []);
+});
+
+test('a quarter of each weapon or more is brighter than 130 in every frame, with what is behind the body', () => {
+    const tooDark = [];
+    for (const { layer } of WEAPONS.values()) {
+        const byFrame = {};
+        for (const frame of actorFramesOf(layer)) {
+            (byFrame[`${layer} ${frame.clip} ${frame.direction} ${frame.frame}`] ??= []).push(...actorPixelsOf(layer, frame).filter(([, , , alpha]) => alpha));
+        }
+        for (const [name, pixels] of Object.entries(byFrame)) {
+            const share = pixels.filter(pixel => brightness(pixel) >= 130).length / pixels.length;
+            if (!(share >= 0.25)) tooDark.push(`${name}: ${share}`);
+        }
+    }
+    assert.deepEqual(tooDark, []);
+});
+
+test('AC2.3: no two weapons look the same in any frame that both have', () => {
+    const looks = new Map();
+    for (const { layer } of WEAPONS.values()) {
+        const byFrame = {};
+        for (const frame of actorFramesOf(layer)) {
+            (byFrame[`${frame.clip} ${frame.direction} ${frame.frame}`] ??= []).push(`${frame.part} ${frame.w} ${frame.left} ${frame.top} ${actorPixelsOf(layer, frame).join()}`);
+        }
+        for (const [name, parts] of Object.entries(byFrame)) {
+            assert.ok(parts.some(part => !/ 0 0 0 $/.test(part)), `${layer} shows in ${name}`);
+            const others = looks.get(name) ?? new Map();
+            const look = parts.join('|');
+            assert.ok(!others.has(look), `${layer} looks as ${others.get(look)} in ${name}`);
+            looks.set(name, others.set(look, layer));
+        }
+    }
+    const shared = [...looks.values()].filter(others => others.size > 1).length;
+    assert.ok(shared > 500, `${shared} frames of more than one weapon`);
+});
+
+// On every system: the pixels are compared, as the files depend on the version of zlib
+test('AC3.1: for a frame of each clip the script draws the pixels of the sheets that are checked in', () => {
+    const { BODY, THINGS, clipsOf, cutOut, drawBody, drawThing, partsOf } = actorArt;
+    const layers = [BODY, ...Object.keys(THINGS)];
+    assert.deepEqual(Object.keys(ACTOR_FRAMES), layers);
+    const clipsOfLayer = (layer) => (layer === BODY ? Object.keys(CLIPS) : clipsOf(THINGS[layer]));
+    for (const layer of layers) {
+        assert.deepEqual(Object.keys(ACTOR_FRAMES[layer]).sort(), partsOf(layer).sort(), layer);
+        for (const [part, clips] of Object.entries(ACTOR_FRAMES[layer])) {
+            const counts = Object.fromEntries(clipsOfLayer(layer).map(clip => [clip, 6 * CLIPS[clip].directions * frameCount(CLIPS[clip])]));
+            assert.deepEqual(Object.fromEntries(Object.entries(clips).map(([clip, numbers]) => [clip, numbers.length])), counts, `${part} of ${layer}`);
+        }
+        // A hero holds nothing in a roll and after it
+        if (THINGS[layer]?.hangsOn === 'hand') assert.ok(!clipsOfLayer(layer).some(clip => ['roll', 'crouch'].includes(clip)), layer);
+    }
+    for (const [clip, { directions }] of Object.entries(CLIPS)) {
+        const [direction, frame] = [directions / 8 + 1, Math.floor(frameCount(CLIPS[clip]) / 2)];
+        const body = drawBody(clip, direction, frame);
+        for (const layer of layers) for (const shown of actorFramesOf(layer)) {
+            if (shown.clip !== clip || shown.direction !== direction || shown.frame !== frame) continue;
+            const isBody = layer === BODY;
+            const whole = isBody ? body.base.over(body.tint) : drawThing(THINGS[layer], clip, direction, frame, body)[shown.part];
+            const cut = cutOut(whole);
+            const what = `${shown.part} of ${layer} in ${clip}`;
+            assert.deepEqual(cut && [cut.picture.width, cut.picture.height, cut.left, cut.top], shown.w ? [shown.w, shown.h, shown.left, shown.top] : null, what);
+            if (!cut) continue;
+            const pictures = isBody ? [body.base, body.tint] : [whole];
+            pictures.forEach((picture, i) => {
+                const drawn = picture.part(cut.box);
+                assert.equal(
+                    Array.from({ length: shown.w * shown.h }, (_, at) => drawn.at(at % shown.w, Math.floor(at / shown.w))).join(),
+                    actorPixelsOf(layer, shown, i * actorSheets[layer].height / 2).join(), what);
+            });
+        }
+    }
+});
+
+test('the picture of each weapon of an enemy that sweeps ends at its tip, which is drawn at the end of the reach', () => {
+    for (const name of ['boneClub', 'axe', 'mace', 'glaive']) {
         const { w } = FRAMES[name];
         assert.ok(pixelsOf(FRAMES[name]).some(([, , , alpha], i) => alpha && i % w === w - 1), name);
     }
@@ -171,24 +283,11 @@ test('each figure has a picture for each direction and step, and no two directio
     });
 });
 
-test('in each quarter of its turn a roll looks different in each of the eight directions', () => {
-    for (let turn = 0; turn < ROLL_FRAMES; turn++) {
-        // The body and what is tinted, which lies over it
-        const picture = (pose, read) => String(['heroRoll', 'heroTintRoll'].map(name => read(FRAMES[name + pose + turn])));
-        const pictures = [
-            ...ACTOR_POSES.map(pose => picture(pose, pixelsOf)),
-            ...ACTOR_POSES.filter(pose => pose.includes('Side')).map(pose => picture(pose, mirroredPixelsOf)),
-        ];
-        assert.equal(new Set(pictures).size, 8, `quarter ${turn}`);
-    }
-});
-
 test('figures, weapons and the fire keep their size on the screen and fill their frames', () => {
     const sizes = {
         ...Object.fromEntries(ACTORS.map(actor => [`${actor}Down0`, actor.startsWith('warden') ? [56, 64] : actor.startsWith('brute') ? [48, 52] : [32, 36]])),
-        heroRollDown0: [28, 28],
         sword: [28, 10], boneClub: [27, 10], mace: [28, 10], longsword: [36, 10], maul: [32, 14], axe: [28, 18],
-        archerBow0: [20, 30], heroBow0: [20, 30], hunterBow0: [20, 30], bolt: [24, 10], heavyBolt: [38, 16], firebolt: [30, 14], fireball: [40, 22], icebolt: [32, 14], lightning: [46, 12], glaive: [52, 18], greatsword: [46, 14], shield: [12, 32], shieldDown: [12, 16],
+        archerBow0: [20, 30], bow: [20, 30], hunterBow0: [20, 30], bolt: [24, 10], heavyBolt: [38, 16], firebolt: [30, 14], fireball: [40, 22], icebolt: [32, 14], lightning: [46, 12], glaive: [52, 18], greatsword: [46, 14], shield: [12, 32], shieldDown: [12, 16],
         guard: [16, 44], reticle: [30, 30], fireOut: [28, 32], fireLit0: [28, 32], fireLit1: [28, 32],
         maren: [32, 36], tobb: [32, 36], hangedMan: [56, 72], ilse: [32, 36], peddler: [32, 40], cart: [64, 36],
         pell: [24, 30], dace: [32, 36], aldous: [32, 40], woodenHorse: [28, 28], ragDoll: [20, 26], tinWhistle: [28, 18], inscription: [36, 36],
@@ -204,8 +303,10 @@ test('figures, weapons and the fire keep their size on the screen and fill their
         const reach = axis => Math.max(...shown.map(at => at[axis])) - Math.min(...shown.map(at => at[axis])) + 1;
         // A figure stands upright, but for the brute with its head down and the Warden in its charge
         const least = ACTORS.includes(name.slice(0, -'Down0'.length)) && !name.includes('Low') ? 0.9 : 0.75;
+        // A bow is thin from string to limbs
+        const thinnest = name === 'bow' ? 0.4 : 0.5;
         if (name !== 'fireOut') assert.ok(reach(1) >= height * least, `${name} is ${reach(1)} high`);
-        assert.ok(reach(0) >= width * 0.5, `${name} is ${reach(0)} wide`);
+        assert.ok(reach(0) >= width * thinnest, `${name} is ${reach(0)} wide`);
     }
 });
 
@@ -456,29 +557,42 @@ test('player colour varies only in hue', () => {
 
 const HeroGameObject = RENDERERS.get('hero');
 
-test('each player is tinted in its own colour', () => {
+// The sheets that a hero needs
+const loadHero = (...layers) => {
     loadSheets('quest');
+    for (const layer of ['hero', ...layers]) sprites.images[layer] = { sheet: layer, width: 1024, height: 2000 };
+};
+const imagesDrawn = (ctx) => callsTo(ctx, 'drawImage').map(([, image]) => image);
+
+test('each player has its own colour, in a sheet that is coloured once for all its frames', () => {
+    loadHero();
     const players = ['player-1', 'player-2'].map(id => new HeroGameObject(heroState(id)));
-    const tinted = players.map((player) => {
-        const ctx = recordingContext();
-        player.render(ctx, 0);
-        return callsTo(ctx, 'drawImage').map(([, image]) => image).find(image => canvases.includes(image));
+    const coloured = players.map((player) => {
+        const images = [0, 1000].map((ms) => {
+            player.setServerState({ ...player.serverState, sw: ms ? 'windup' : '', endMs: ms + 100, partMs: 200 });
+            player.animate(ms, ms);
+            const ctx = recordingContext();
+            player.render(ctx, ms);
+            return imagesDrawn(ctx).find(image => canvases.includes(image));
+        });
+        assert.equal(images[0], images[1]);
+        return images[0];
     });
 
     assert.equal(canvases.length, 2);
-    assert.deepEqual(tinted.map(canvas => canvases.indexOf(canvas)), [0, 1]);
+    assert.deepEqual(coloured.map(canvas => canvases.indexOf(canvas)), [0, 1]);
     assert.deepEqual(canvases.map(({ ctx }) => ctx.fillStyle), ['player-1', 'player-2'].map(playerColor));
 
-    // The colour multiplies the grey frame, then is cut back to the frame's shape
+    // The colour multiplies the grey half, is cut back to the shape of that, and the rest goes over it
     const { ctx } = canvases[0];
     assert.deepEqual(ctx.calls.map(([name, value]) => name === 'globalCompositeOperation' ? value : name),
-        ['drawImage', 'multiply', 'fillRect', 'destination-in', 'drawImage']);
-    assert.deepEqual(framesDrawn(ctx), ['heroTintDownSide0', 'heroTintDownSide0']);
-    assert.deepEqual(callsTo(ctx, 'fillRect'), [['fillRect', 0, 0, 32, 36]]);
+        ['drawImage', 'multiply', 'fillRect', 'destination-in', 'drawImage', 'source-over', 'drawImage']);
+    assert.deepEqual(callsTo(ctx, 'drawImage').map(([, { sheet }, , y]) => [sheet, y]), [['hero', 1000], ['hero', 1000], ['hero', 0]]);
+    assert.deepEqual(callsTo(ctx, 'fillRect'), [['fillRect', 0, 0, 1024, 1000]]);
 });
 
-test('tinted frames are cached until the game resets', () => {
-    loadSheets('quest');
+test('a coloured sheet is kept until the game resets', () => {
+    loadHero();
     const manager = new GameStateManager();
     const player = new HeroGameObject(heroState('p'));
     player.render(recordingContext(), 0);
@@ -490,22 +604,64 @@ test('tinted frames are cached until the game resets', () => {
     assert.equal(canvases.length, 2);
 });
 
+test('AC1.6: a hero is a plain shape until its sheets have loaded or if one fails, and without the sheet of its weapon it is drawn with none and one error is logged', (t) => {
+    const error = t.mock.method(console, 'error', () => {});
+    const images = [];
+    globalThis.Image = class { constructor() { images.push(this); } };
+    const shown = () => {
+        const ctx = recordingContext();
+        new HeroGameObject(heroState('p', { wpn: 'longsword' })).render(ctx, 0);
+        return { isPlain: callsTo(ctx, 'arc').length > 0, layers: imagesDrawn(ctx).map(image => image.src?.match(/(\w+)\.png$/)[1] ?? 'body') };
+    };
+    const imageOf = (sheet) => images.find(({ src }) => src.endsWith(`/sprites/${SHEETS[sheet]}`));
+    sprites.load();
+    assert.deepEqual(shown(), { isPlain: true, layers: [] });
+    imageOf('quest').onload();
+    assert.deepEqual(shown(), { isPlain: true, layers: [] }, 'only one of its sheets');
+    Object.assign(imageOf('hero'), { width: 1024, height: 2000 }).onload();
+    assert.deepEqual(shown(), { isPlain: false, layers: ['body'] }, 'before its weapon');
+    imageOf('longsword').onerror();
+    assert.deepEqual(shown(), { isPlain: false, layers: ['body'] }, 'its weapon failed');
+    assert.equal(error.mock.callCount(), 1);
+    assert.match(error.mock.calls[0].arguments[0], /longsword\.png/);
+    sprites.images.longsword = { src: 'longsword.png' };
+    assert.deepEqual(new Set(shown().layers), new Set(['body', 'longsword']), 'with its weapon');
+
+    for (const failed of ['hero', 'quest']) {
+        sprites.requested = false;
+        sprites.images = {};
+        images.length = 0;
+        error.mock.resetCalls();
+        sprites.load();
+        for (const sheet of Object.keys(SHEETS)) sheet === failed ? imageOf(sheet).onerror() : imageOf(sheet).onload();
+        assert.deepEqual(shown(), { isPlain: true, layers: [] }, `${failed} failed`);
+        assert.equal(error.mock.callCount(), 1);
+    }
+});
+
 test('a mirrored frame covers the same place as the unmirrored one', () => {
     loadSheets('quest');
     const ctx = recordingContext();
-    sprites.draw(ctx, 'heroSide0', 30, 40, { flip: true });
-    const { w, h } = FRAMES.heroSide0;
+    sprites.draw(ctx, 'skeletonSide0', 30, 40, { flip: true });
+    const { w, h } = FRAMES.skeletonSide0;
     assert.deepEqual(callsTo(ctx, 'translate'), [['translate', 2 * 30 + w, 0]]);
     assert.deepEqual(callsTo(ctx, 'scale'), [['scale', -1, 1]]);
     assert.deepEqual(destinations(ctx), [[30, 40, w, h]]);
 });
 
-test('every sprite is used: each sheet holds frames or is a backdrop, and the client draws each frame', () => {
-    const files = readdirSync(new URL('../public/sprites/', import.meta.url));
+test('every sprite is used: each sheet holds frames or is a backdrop, and the client draws each frame', (t) => {
+    const files = readdirSync(new URL('../public/sprites/', import.meta.url), { recursive: true })
+        .map(file => file.replaceAll('\\', '/')).filter(file => file.endsWith('.png'));
     assert.deepEqual(files.sort(), Object.values(SHEETS).sort(), 'the files and the sheets');
 
     loadSheets(...Object.keys(SHEETS));
     const drawn = new Set();
+    const clipsDrawn = new Set();
+    const { drawLayer } = sprites;
+    t.mock.method(sprites, 'drawLayer', (ctx, layer, part, clip, index, ...rest) => {
+        clipsDrawn.add(`${layer} ${part} ${clip} ${index % frameCount(CLIPS[clip])}`);
+        drawLayer.call(sprites, ctx, layer, part, clip, index, ...rest);
+    });
     const draw = t => {
         const ctx = recordingContext();
         t(ctx);
@@ -515,12 +671,13 @@ test('every sprite is used: each sheet holds frames or is a backdrop, and the cl
     // Actors in every pose, with every weapon, in every part of an attack
     const clockMs = performance.now();
     const looks = [
-        ...['', 'longsword', 'bow', 'greatsword'].map(wpn => ({ objectType: 'hero', wpn })),
+        ...['', 'longsword', 'bow', 'greatsword'].flatMap(wpn => (
+            ['', 'bash', 'whirl', 'firebolt', 'nova'].map(atk => ({ objectType: 'hero', wpn, atk })))),
         ...['skeleton', 'archer', 'brute', 'marauder', 'hunter', 'shieldbearer'].map(kind => ({ objectType: 'enemy', kind })),
         ...['sweep', 'charge'].map(atk => ({ objectType: 'enemy', kind: 'warden', atk })),
     ];
     for (const look of looks) for (const dir of DIRECTIONS) for (const sw of ['', 'windup', 'strike', 'recovery']) {
-        for (const progress of [0, 0.5, 1]) for (const walkedPx of [0, 14, 42]) {
+        for (const progress of look.objectType === 'hero' ? [0, 0.07, 0.15, 0.2, 0.28, 0.35, 0.45, 0.55, 0.65, 0.7, 0.9, 1] : [0, 0.5, 1]) for (const walkedPx of [0, 14, 42]) {
             const walk = walkedPx && { dx: 100 * Math.cos(dir), dy: 100 * Math.sin(dir) };
             const actor = new (RENDERERS.get(look.objectType))(heroState('p', { ...look, dir, sw, ...walk, endMs: 1000 * (1 - progress), partMs: 1000 }));
             const atMs = actor.clientState.lastUpdateFromServer;
@@ -528,14 +685,18 @@ test('every sprite is used: each sheet holds frames or is a backdrop, and the cl
             draw(ctx => actor.render(ctx, atMs + 10 * walkedPx));
         }
     }
-    for (const act of ['guard', 'stagger']) for (const ms of [0, 150]) {
-        draw(ctx => new (RENDERERS.get('hero'))(heroState('p', { act })).render(ctx, 300_000 + ms));
+    for (const wpn of WEAPONS.keys()) for (const act of ['', 'guard', 'stagger', 'walk']) for (let i = 0; i < 8; i++) {
+        const walk = act === 'walk' || act === 'guard' ? { dx: 100 } : {};
+        const actor = new HeroGameObject(heroState('p', { wpn, act: act === 'walk' ? '' : act, ...walk }));
+        const atMs = actor.clientState.lastUpdateFromServer;
+        for (const ms of [0, (walk.dx ? 70 : act ? 150 : 300) * i + 5]) actor.animate(atMs + ms, ms);
+        draw(ctx => actor.render(ctx, atMs + 150 * i));
     }
     draw(ctx => new (RENDERERS.get('enemy'))(heroState('p', { objectType: 'enemy', kind: 'shieldbearer', act: 'guard' })).render(ctx, clockMs));
     // In the middle of each frame, as at its edge a rounding error decides which one shows
-    for (const dir of DIRECTIONS) for (const ms of [50, 150, 250, 350]) {
+    for (const ms of [25, 75, 125, 175, 225, 275, 325, 375]) for (const act of ['roll', 'recover']) {
         const roller = new HeroGameObject(heroState('p'));
-        roller.setServerState(heroState('p', { act: 'roll', dx: 270 * Math.cos(dir), dy: 270 * Math.sin(dir), endMs: 400, partMs: 400 }));
+        roller.setServerState(heroState('p', { act, dx: 270, dy: 0, endMs: 400, partMs: 400 }));
         roller.animate(clockMs, ms);
         draw(ctx => roller.render(ctx, clockMs));
     }
@@ -543,7 +704,7 @@ test('every sprite is used: each sheet holds frames or is a backdrop, and the cl
     draw(ctx => new (RENDERERS.get('bolt'))(boltState('b')).render(ctx, clockMs));
     draw(ctx => new (RENDERERS.get('bolt'))({ ...boltState('b'), rad: 8 }).render(ctx, clockMs));
     for (const atk of ['firebolt', 'fireball', 'icebolt', 'lightning']) draw(ctx => new (RENDERERS.get('bolt'))({ ...boltState('b'), atk }).render(ctx, clockMs));
-    for (const kind of ['longsword', 'bow']) {
+    for (const kind of WEAPONS.keys()) {
         draw(ctx => new (RENDERERS.get('item'))({ id: 'i', objectType: 'item', kind, x: 1, y: 1, own: '' }).render(ctx, clockMs));
     }
     const viewer = new HeroGameObject(heroState('p', { cp: 'c' }));
@@ -559,4 +720,7 @@ test('every sprite is used: each sheet holds frames or is a backdrop, and the cl
     Object.keys(ROOM_THEMES).forEach(theme => draw(ctx => rock.update(0, [], EVERYTHING).forEach(piece => piece.draw(ctx, theme))));
 
     assert.deepEqual(Object.keys(FRAMES).filter(name => !drawn.has(name)), []);
+    const framesOfClips = Object.entries(ACTOR_FRAMES).flatMap(([layer, parts]) => Object.entries(parts).flatMap(([part, clips]) => (
+        Object.keys(clips).flatMap(clip => Array.from({ length: frameCount(CLIPS[clip]) }, (_, i) => `${layer} ${part} ${clip} ${i}`)))));
+    assert.deepEqual(framesOfClips.filter(name => !clipsDrawn.has(name)), []);
 });

@@ -106,6 +106,7 @@ module's `initGame()`.
   the inputs, the correction
 - [Game objects](frontend/objects.md)
 - [Rendering: sprites, blocks and render order](frontend/rendering.md)
+- [Figures: poses, clips and layers](frontend/figures.md)
 - [Effects, kill feed, main quest and sounds](frontend/effects.md)
 - [React application](frontend/react-app.md): routing, landing page, game page, overlay and menu, the list of worlds, the way
   back into a world
@@ -161,6 +162,7 @@ module's `initGame()`.
 | Change bot2's game client, its bot players or the Bot Service | [bot/bots-and-service.md](bot/bots-and-service.md) | `bot2/src/bot/bots/`, `bot2/src/bot/client/`, `bot2/src/bot/service/` |
 | Add or change a CLI command | [bot/cli-and-config.md](bot/cli-and-config.md) | `bot2/src/bot/cli/` |
 | Change when an animation shows which frame | [frontend/objects.md](frontend/objects.md#clips-animationjs) | `frontend/public/Animation.js`, `Weapons.js`, `game_objects/ActorGameObject.js` |
+| Change how a hero moves or looks, or draw a new weapon or something worn | [frontend/figures.md](frontend/figures.md) | `frontend/scripts/poses.js`, `hero.js`, `generate-actor-art.js`, `frontend/public/Clips.js`, `Equipment.js` |
 | Draw a new type of object | [frontend/objects.md](frontend/objects.md#renderers-registryjs) | `frontend/public/game_objects/registry.js` |
 | Change how the client applies updates | [frontend/engine.md](frontend/engine.md) | `frontend/public/GameStateManager.js` |
 | Change the client's input, gamepad or aiming | [frontend/input.md](frontend/input.md) | `frontend/public/GameModule.js`, `WalkKeys.js`, `Gamepad.js`, `Aim.js` |
@@ -213,6 +215,9 @@ Each term links to the section that defines it.
 - **Part**: a stretch of what an actor does: the wind-up, strike or recovery of an attack, or the move or the crouch of a roll
   ([its state keys](backend/defence.md#state-keys-and-event)).
 - **Clip**: the frames that show what an actor does, with a stretch for each part ([clips](frontend/objects.md#clips-animationjs)).
+- **Pose**: how the body of a hero is held in one frame of a clip: where its hips, hands and feet are, and how it is
+  turned ([from a pose to a picture](frontend/figures.md#from-a-pose-to-a-picture)).
+- **Layer**: the pictures of the body of a hero, or of one thing that it holds or wears, in the poses of the body, in a sheet of their own ([layers](frontend/figures.md#layers)).
 - **I-frames**: the first 300 ms of a roll, in which no attack hurts the hero
   ([the roll](backend/defence.md#the-roll), [when an attack settles](backend/defence.md#when-an-attack-settles)).
 - **Guard**: what a hero or a shieldbearer holds up against blows from the front. A blocked blow costs stamina in place of health

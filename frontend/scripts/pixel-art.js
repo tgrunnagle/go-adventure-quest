@@ -31,6 +31,11 @@ class Picture {
         for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) this.set(i, j, color);
     }
 
+    // [r, g, b, a] of a pixel
+    at(x, y) {
+        return [...this.data.subarray((y * this.width + x) * 4, (y * this.width + x + 1) * 4)];
+    }
+
     isSet(x, y) {
         return x >= 0 && y >= 0 && x < this.width && y < this.height && this.data[(y * this.width + x) * 4 + 3] > 0;
     }
@@ -52,6 +57,30 @@ class Picture {
             const from = (j * picture.width + i) * 4;
             this.data.set(picture.data.subarray(from, from + 4), ((y + j) * this.width + x + i) * 4);
         }
+    }
+
+    // This picture and another one of the same size under it, as a new one
+    over(picture) {
+        const both = new Picture(this.width, this.height);
+        both.paste(picture, 0, 0);
+        both.paste(this, 0, 0);
+        return both;
+    }
+
+    // A rectangle of it, as a picture of its own
+    part({ x, y, w, h }) {
+        const part = new Picture(w, h);
+        for (let j = 0; j < h; j++) this.data.copy(part.data, j * w * 4, ((y + j) * this.width + x) * 4, ((y + j) * this.width + x + w) * 4);
+        return part;
+    }
+
+    // A copy with only the pixels that are wanted, by their numbers from the top left corner on, row by row
+    only(isWanted) {
+        const copy = new Picture(this.width, this.height);
+        for (let at = 0; at < this.width * this.height; at++) {
+            if (this.data[at * 4 + 3] && isWanted(at)) this.data.copy(copy.data, at * 4, at * 4, at * 4 + 4);
+        }
+        return copy;
     }
 
     save(file) {

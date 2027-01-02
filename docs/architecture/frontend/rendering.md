@@ -14,22 +14,28 @@
 
 ## Sprites ([Sprites.js](../../../frontend/public/Sprites.js))
 
-The art is PNG sheets in `frontend/public/sprites/`: `tiles.png`, `quest.png`, and a backdrop per room theme.
+The art is PNG sheets in `frontend/public/sprites/`: `tiles.png`, `quest.png`, a backdrop per room theme, and in `actors/` a sheet for each layer of a hero.
 An **art pixel** is one image pixel and one canvas pixel in game coordinates, everywhere. It is fully opaque or fully
 transparent, and drawn without smoothing. `FRAMES` names each sprite's rectangle in its sheet. A
 backdrop has no frames: it is drawn whole. `scripts/generate-room-art.js` writes `tiles.png` and the
-backdrops, and `scripts/generate-quest-art.js` writes `quest.png`, with the actors from `scripts/figures.js`, so a change made to those files by hand is
+backdrops, and `scripts/generate-quest-art.js` writes `quest.png`, with the enemies and NPCs from `scripts/figures.js`, so a change made to those files by hand is
 lost on its next run. A unit test checks that every sheet has its file, and that every frame is used.
 
-**Directions.** An actor is drawn in five directions of the screen (`ACTOR_POSES`: `Down`, `DownSide`, `Side`, `UpSide`,
+**Actor sheets.** A hero is drawn in [poses](figures.md), by layers: its body, and what it holds or wears. `scripts/generate-actor-art.js` writes
+their sheets, and [ActorFrames.js](../../../frontend/public/ActorFrames.js) with the place of each frame and its offset from the feet
+(`ACTOR_FRAMES`, by layer, part and clip), which `drawLayer()` reads. They are not in `FRAMES`.
+
+**Player colours.** What has the colour of its player is grey in the lower half of the sheet of the body. `colouredSheet()` multiplies that half by the colour and
+puts the upper one over it, once for the whole sheet and each colour.
+
+**Directions.** An enemy is drawn in five directions of the screen (`ACTOR_POSES`: `Down`, `DownSide`, `Side`, `UpSide`,
 `Up`), each in two frames of a step, such as `skeletonDownSide1`. The three to the left are the ones to the right, mirrored, so it shows
-eight (see [how an actor turns](objects.md#individual-game-objects)). A roll has four frames in each of the five
-(`heroRollDown0`). `figures.js` has each figure as a small solid model of balls and limbs, which the script looks at from
+eight (see [how an actor turns](objects.md#individual-game-objects)). `figures.js` has each figure as a small solid model of balls and limbs, which the script looks at from
 each direction, in moonlight from the upper left: so a change to the model changes all of its pictures alike. An NPC has one picture, by its look (`maren`).
 
 **Brightness.** The brightness of a colour is `0.299 r + 0.587 g + 0.114 b`, from 0 to 255. Everything in play has to stand out from the
 dark ground (see [Backdrop](#ground-blocklayerjs)): of each frame of an actor, NPC, weapon, shield, bolt, guard, item and burning
-fire at least a quarter of the opaque pixels are 130 or more, for a hero with its tint in every colour of a player. A dark outline separates it
+fire at least a quarter of the opaque pixels are 130 or more, for a hero in every colour of a player. A dark outline separates it
 from what is lighter. The colours of players are 110 or more (`PLAYER_COLOR_LIGHTNESS_PCT`), and the texts in the world and the reticle
 180 or more, inside of an outline of 60 or less. Unit tests check all of these.
 
@@ -39,13 +45,15 @@ The shared `sprites` instance:
 |--------|---------|
 | `load()` | Starts loading the sheets, once, from `Game.initGame()`. A sheet that fails logs one error |
 | `isLoaded()` | Whether the named sheets can be drawn |
-| `draw()` | Draws a frame, optionally mirrored, and multiplied by a colour (`tint`) or all in it (`isFlat`) |
-| `tintedFrame()` | A frame multiplied by a colour, or filled with it if `isFlat` is set, cached per frame, colour and `isFlat` |
-| `reset()` | Drops the tinted frames, from `GameStateManager.reset()` |
+| `draw()` | Draws a frame, optionally mirrored, or all in one colour (`fill`) |
+| `filledFrame()` | A frame filled with a colour, cached per frame and colour |
+| `drawLayer()` | Draws a frame of a layer of a hero at its place on the ground |
+| `colouredSheet()` | The sheet of a body in the colour of a player, cached per colour |
+| `reset()` | Drops what was coloured, from `GameStateManager.reset()` |
 
 **Plain-shape fallback.** The game never waits for art. Until a sheet loads, or if it fails,
 whatever needs it draws a plain shape: a circle for an actor and a bolt, a bar for an item, a ring with ticks for
-the reticle, blocks in three plain colours for the walls, a plain colour for the ground.
+the reticle, blocks in three plain colours for the walls, a plain colour for the ground. A hero needs the quest sheet and that of its body. If only the sheet of its weapon is missing, it is drawn without that.
 
 `nginx.conf` serves `.png` with `Cache-Control: no-cache`, so browsers check for a new sheet on each
 load and new code does not draw an old sheet.

@@ -102,6 +102,9 @@ export class Constants {
     static HERO_TAUNT_COLOR = '#ffd34d'; // of the ring around a hero, as far as it taunts
     static HERO_TAUNT_WINDUP_ALPHA = 0.3;
     static ACTOR_STAGGER_FRAME_MS = 150; // time each of the two frames of the stars over its head shows
+    static HERO_WIDTH_PX = 32; // of its figure as it stands, which is as large in every clip for walls, the mouse and what is over its head
+    static HERO_HEIGHT_PX = 36;
+    static HERO_STAND_FRAME_MS = 300; // time each frame of a hero that stands shows
     static HERO_GUARD_GAP_PX = 3; // from the edge of the hero to its guard
     static ENEMY_SHIELD_DOWN_RAD = -2; // from the direction of the enemy to the side where it lets its shield down
     static ENEMY_SHIELD_DOWN_PX = 9; // how far from its middle that is to the left or right, and how far below

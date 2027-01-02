@@ -35,6 +35,9 @@ frontend/
 │   ├── Inventory.js                # What a hero holds, and the item in its reach
 │   ├── Talk.js                     # The NPC in reach of a hero, and the line of its conversation
 │   ├── Animation.js                # How far the clip of what an actor does is
+│   ├── Clips.js                    # The clips of a hero: how many frames and directions, and which frame shows when
+│   ├── Equipment.js                # What a hero is drawn with: the layer of each thing it holds or wears
+│   ├── ActorFrames.js              # Where each frame of an actor sheet is, written by scripts/generate-actor-art.js
 │   ├── Travel.js                   # The fires between which a hero can travel
 │   ├── AnimationsManager.js        # Short-lived visual effects
 │   ├── DefenceEffects.js           # Sparks of a blow that met a guard, and the flash of a parry
@@ -124,9 +127,11 @@ frontend/
 │   ├── fake-browser.mjs            # Canvas, Web Audio and other browser stand-ins, clock
 │   ├── png.mjs                     # Reads the sprites, and says how bright a colour is
 │   ├── aim.test.mjs
+│   ├── actor-frames.mjs            # Says which frame of a hero a test saw
 │   ├── animation.test.mjs
 │   ├── bot-names.test.mjs
 │   ├── connection.test.mjs
+│   ├── figures.test.mjs
 │   ├── game-module.test.mjs
 │   ├── game-object.test.mjs
 │   ├── game-state-manager.test.mjs
@@ -150,7 +155,12 @@ frontend/
 │   ├── generate-art.js             # Draws the pages' images in src/assets/, run by hand
 │   ├── generate-room-art.js        # Draws tiles.png and the backdrops, run by hand
 │   ├── generate-quest-art.js       # Draws quest.png, run by hand
-│   ├── figures.js                  # The heroes, enemies and NPCs as solid models, seen from each direction
+│   ├── generate-actor-art.js       # Draws the sheets in sprites/actors/ and writes ActorFrames.js, run by hand
+│   ├── clip-preview.js             # A page that shows each clip at its speed, for generate-actor-art.js
+│   ├── poses.js                    # The joints of a hero, and its pose in each frame of each clip
+│   ├── hero.js                     # The body of a hero and what it can hold or wear, as solid models on the joints
+│   ├── figures.js                  # The enemies and NPCs as solid models, seen from each direction
+│   ├── solids.js                   # Draws solid models
 │   ├── room-tiles.js               # The tiles of each room theme, drawn by rules
 │   └── pixel-art.js                # What the art scripts share
 ├── Dockerfile                      # Builds with Node, serves the build with nginx
@@ -226,6 +236,7 @@ menu](react-app.md#overlay-and-menu)). They connect via a global singleton:
 | Main quest | [Story.js](../../../frontend/public/Story.js) | `Story` |
 | Sounds and mute | [Sounds.js](../../../frontend/public/Sounds.js) | `SOUNDS`, `OWN_ONLY_SOUNDS`, `SoundPlayer` |
 | Sprite frames and drawing | [Sprites.js](../../../frontend/public/Sprites.js) | `SHEETS`, `FRAMES`, `sprites` |
+| Pictures of a hero, by clip and layer | [Clips.js](../../../frontend/public/Clips.js), [Equipment.js](../../../frontend/public/Equipment.js) | `CLIPS`, `EQUIPMENT`, `HeroGameObject.pictureAt()` |
 | Size of the view, scale of the overlay | [View.js](../../../frontend/public/View.js) | `viewOf()`, `overlayScaleOf()` |
 | Projection of the ground to the screen, camera | [Camera.js](../../../frontend/public/Camera.js) | `project()`, `unproject()`, `Camera` |
 | Ground | [BlockLayer.js](../../../frontend/public/BlockLayer.js) | `BlockLayer` |
@@ -253,10 +264,12 @@ menu](react-app.md#overlay-and-menu)). They connect via a global singleton:
 | Game constants | Update public/Constants.js |
 | New animation type | Add method to AnimationsManager.js |
 | New sound | Add its layers to `SOUNDS` (Sounds.js), and play it by that name: from `changeSounds()` for a change of an object's state, or with `playSoundOf()` if a player causes it. Add it to `OWN_ONLY_SOUNDS` if only the player who causes it should hear it |
-| Sprite art | Change the drawing in scripts/generate-quest-art.js, or the model of an actor in scripts/figures.js, not `quest.png`, and run `node scripts/generate-quest-art.js` from `frontend/`. No pixel may be partly transparent, and things face right. At least a quarter of the opaque pixels of a frame are 130 bright or more, or it would not stand out from the ground (see [Brightness](rendering.md#sprites-spritesjs)) |
+| Sprite art | Change the drawing in scripts/generate-quest-art.js, or the model of an enemy or NPC in scripts/figures.js, not `quest.png`, and run `node scripts/generate-quest-art.js` from `frontend/`. No pixel may be partly transparent, and things face right. At least a quarter of the opaque pixels of a frame are 130 bright or more, or it would not stand out from the ground (see [Brightness](rendering.md#sprites-spritesjs)) |
+| A pose, clip or layer of a hero | Change scripts/poses.js or scripts/hero.js, and run `node scripts/generate-actor-art.js` from `frontend/` (see [Figures](figures.md)). After a change of the shapes of a weapon run `node scripts/generate-quest-art.js` too, which draws it on the ground |
+| Something a hero wears | See [Add something worn](figures.md#add-something-worn) |
 | Room art | Change a theme's tiles in scripts/room-tiles.js or its backdrop in scripts/generate-room-art.js, not the PNG files, and run `node scripts/generate-room-art.js` from `frontend/`. No colour of the ground may be brighter than 90, for the same reason |
 | New room theme | Add it at the end of `ROOM_THEMES` (public/RoomThemes.js), its tiles to `TILE_ART` (scripts/room-tiles.js) and a function that draws its backdrop to `BACKDROPS` (scripts/generate-room-art.js), run that script, and name the theme in a map's JSON file (see [backend/maps.md](../backend/maps.md#maps)) |
 | Picture of the lobby | Change `drawLandingScene()` in scripts/generate-art.js, not `city.png`, and run `node scripts/generate-art.js` from `frontend/`. test/e2e/landing.spec.js checks that it covers the window and that the title can be read on it |
 | Colour of a text or surface of the pages | Add it to the custom properties in src/index.css, and that of a frame to scripts/generate-art.js too. test/e2e/theme.spec.js checks that the texts have a contrast of 4.5:1 or more, and test/e2e/login/ those that only a deployment with login shows |
-| New weapon | Add it to `WEAPONS` (public/Weapons.js), draw it in scripts/generate-quest-art.js and name its frames in `FRAMES`. See [backend/items.md](../backend/items.md#weapons-and-attack-sets) for the server |
+| New weapon | See [Add a weapon](figures.md#add-a-weapon). See [backend/items.md](../backend/items.md#weapons-and-attack-sets) for the server |
 | New sprite frame | Draw it in a free area of `quest.png` in scripts/generate-quest-art.js (or enlarge the sheet), name its rectangle in `FRAMES` (Sprites.js), and draw it with `sprites.draw()`. `task fe:test:unit` checks that it fits the sheet and is used |

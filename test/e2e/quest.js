@@ -149,8 +149,8 @@ export async function expectLooksTowards(page, name, { x, y }) {
 
 // Which actors of a type a player can see in the page, by their state key: whether the middle of the body looks different in
 // a frame without it, and much of it brighter or darker than the ground. Also one behind a wall counts, if the wall is
-// see-through
-const drawnActors = (page, type, key) => page.evaluate(async ([BODY_HEIGHT_PX, type, key]) => {
+// see-through: that takes a share of its contrast, so the least difference in brightness is less for it
+const drawnActors = (page, type, key, least = 40) => page.evaluate(async ([BODY_HEIGHT_PX, type, key, least]) => {
   const { ctx, gameStateManager } = window.gameInstance;
   // The game requested its callback for this frame first, so it has already drawn when this one runs
   const frame = () => new Promise(resolve => { requestAnimationFrame(resolve); });
@@ -172,32 +172,58 @@ const drawnActors = (page, type, key) => page.evaluate(async ([BODY_HEIGHT_PX, t
     const starts = Array.from({ length: shown.length / 4 }, (_, i) => 4 * i);
     const changed = starts.filter(i => [0, 1, 2].some(color => shown[i + color] !== without[i + color]));
     const brightness = (data, i) => 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
-    const standsOut = starts.filter(i => Math.abs(brightness(shown, i) - brightness(without, i)) >= 40);
+    const standsOut = starts.filter(i => Math.abs(brightness(shown, i) - brightness(without, i)) >= least);
     // Most of the 121 pixels, and a fifth
     if (changed.length > 60 && standsOut.length > 24) drawn.push(actor.serverState[key]);
   }
   return drawn.sort();
-}, [BODY_HEIGHT_PX, type, key]);
-export const drawnPlayers = (page) => drawnActors(page, 'hero', 'name');
+}, [BODY_HEIGHT_PX, type, key, least]);
+export const drawnPlayers = (page, least) => drawnActors(page, 'hero', 'name', least);
 export const drawnEnemies = (page) => drawnActors(page, 'enemy', 'id');
 
-// Which picture of the quest sheet the page draws for the body of a hero in its next frame, and whether it is mirrored
-export const drawnFigure = (page, name) => page.evaluate((name) => new Promise((resolve) => {
-  const { ctx, gameStateManager } = window.gameInstance;
-  const hero = Object.values(gameStateManager.gameObjects).find(({ serverState }) => serverState.name === name);
-  hero.render = (...args) => {
-    delete hero.render;
-    const drawn = [];
+// Notes what the page draws of a hero in each frame from now on, in window.figures[name]: what the page shows it to do (sw,
+// act, and dir, where it looks), and its layers in the order in which they are drawn. Each layer has its clip, direction and
+// frame, as the page looks them up in the sheet, where the picture of it was put (x, y), which is the same for all layers that
+// fit together, and how far on the screen it goes from the middle of the body (far)
+export const noteFigures = (page, name) => page.evaluate(async ([name, heightPx]) => {
+  const [{ ACTOR_FRAMES }, { CLIPS, frameCount }] = await Promise.all([import('/ActorFrames.js'), import('/Clips.js')]);
+  const { gameObjects } = window.gameInstance.gameStateManager;
+  const frameAt = (layer, x, y, w, h, left, top) => {
+    for (const [part, clips] of Object.entries(ACTOR_FRAMES[layer])) for (const [clip, numbers] of Object.entries(clips)) {
+      for (let i = 0; i < numbers.length; i += 6) {
+        if (!w || numbers[i] !== x || numbers[i + 1] !== y || numbers[i + 2] !== w) continue;
+        const [offX, offY] = numbers.slice(i + 4, i + 6);
+        const count = frameCount(CLIPS[clip]);
+        return {
+          layer, part, clip, direction: Math.floor(i / 6 / count), directions: CLIPS[clip].directions, frame: i / 6 % count,
+          x: Math.round(left - offX), y: Math.round(top - offY), far: Math.max(-offX, offX + w, -heightPx - offY, offY + h + heightPx),
+        };
+      }
+    }
+    return null;
+  };
+  window.figures ??= {};
+  window.figures[name] = [];
+  const heroes = Object.getPrototypeOf(Object.values(gameObjects).find(({ serverState }) => serverState.name === name));
+  const { drawSprites } = heroes;
+  heroes.drawSprites = function (ctx, ...args) {
+    if (this.serverState.name !== name) return drawSprites.call(this, ctx, ...args);
+    const layers = [];
     ctx.drawImage = function (image, ...place) {
-      if (image.src?.endsWith('/quest.png')) drawn.push([...place.slice(0, 4), this.getTransform().a < 0 ? 'mirrored' : 'as it is']);
+      // The coloured sheet of a body is a canvas
+      const layer = image instanceof HTMLCanvasElement ? 'hero' : image.src.match(/\/actors\/(\w+)\.png$/)?.[1];
+      const shown = layer && frameAt(layer, ...place);
+      if (shown) layers.push(shown);
       CanvasRenderingContext2D.prototype.drawImage.call(this, image, ...place);
     };
-    hero.render(...args);
+    drawSprites.call(this, ctx, ...args);
     delete ctx.drawImage;
-    // Its weapon is smaller
-    resolve(String(drawn.find(([, , width, height]) => width === 32 && height === 36)));
+    const { sw, act } = this.shown;
+    if (layers.length > 0) window.figures[name].push({ sw, act, dir: this.direction(), layers });
   };
-}), name);
+}, [name, BODY_HEIGHT_PX]);
+export const notedFigures = (page, name) => page.evaluate(name => window.figures[name], name);
+export const lastFigure = async (page, name) => (await notedFigures(page, name)).at(-1);
 
 // Clicks on an enemy, where the page shows it
 export async function strike(page, id) {
